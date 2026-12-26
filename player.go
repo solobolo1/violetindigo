@@ -29,6 +29,8 @@ type Player struct {
 }
 
 const turnSpeed = 4.0
+const rBase = 5
+const drainRangeOffset = 10
 
 // NewPlayer initializes a Player struct.
 func NewPlayer(pic pixel.Picture) *Player {
@@ -77,9 +79,37 @@ func (player *Player) drawDashHelper(canvas *opengl.Canvas) {
 }
 
 // drainLight drains 'want' amount of light from the background of a given range around the player and returns how much it got.
-// TODO: not implemented.
 func (g *Game) drainLight(want float64) float64 {
-	return 0
+	drainRange := int(math.Floor(rBase+g.player.Power*50) + drainRangeOffset)
+
+	totalLight := 0.0
+	var cells []*float64
+
+	px, py := int(g.player.Pos.X), int(g.player.Pos.Y)
+
+	for x := max(0, px-drainRange); x <= min(windowWidth-1, px+drainRange); x++ {
+		for y := max(0, py-drainRange); y <= min(windowHeight-1, py+drainRange); y++ {
+			dx, dy := x-px, y-py
+			if dx*dx+dy*dy > drainRange*drainRange {
+				continue
+			}
+			cell := &g.BG[x][y]
+			cells = append(cells, cell)
+			totalLight += *cell
+		}
+	}
+
+	if totalLight == 0.0 {
+		return 0
+	}
+
+	taken := min(want, totalLight)
+	keep := 1 - taken/totalLight
+	for _, cell := range cells {
+		*cell *= keep
+	}
+
+	return taken
 }
 
 // readInput returns the movement and dash keys for this frame.
@@ -114,7 +144,7 @@ func readInput(win *opengl.Window) Input {
 }
 
 // Update advances the player by dt seconds, handling aiming, movement, dash charging and release, calling lockInFrame().
-func (player *Player) Update(in Input, dt float64) {
+func (player *Player) Update(in Input, dt float64, g *Game) {
 	if in.Move != pixel.ZV {
 		diff := math.Remainder(in.Move.Angle()-player.Facing.Angle(), 2*math.Pi)
 		step := turnSpeed * dt
@@ -134,8 +164,10 @@ func (player *Player) Update(in Input, dt float64) {
 			player.Accel -= 0.6 * dt
 		}
 
-		if player.DashCharge < 30 {
-			player.DashCharge += player.DashAccel * 0.1 * dt
+		if player.DashCharge < math.Floor(rBase+player.Power*50)+5 {
+			want := player.DashAccel * 0.1 * dt * lightPerCell
+			got := g.drainLight(want)
+			player.DashCharge += got / lightPerCell
 			player.DashAccel += 60 * dt
 			if player.Brightness > 0.1 {
 				player.Brightness -= 0.1 * dt
@@ -145,8 +177,8 @@ func (player *Player) Update(in Input, dt float64) {
 
 	if in.DashReleased {
 		player.Pos = player.Pos.Add(player.Facing.Scaled(player.DashCharge))
-		player.Accel = max(1, player.DashCharge/10)
-		s := max(player.Dir.Len(), min(1, player.DashCharge/10))
+		player.Accel = max(1, player.DashCharge/4)
+		s := max(player.Dir.Len(), min(1, player.DashCharge/4))
 		player.Dir = player.Facing.Scaled(s)
 
 		player.DashAccel = 1.0
@@ -167,9 +199,6 @@ func (player *Player) Update(in Input, dt float64) {
 	if player.Dir.Len() > 1 {
 		player.Dir = player.Dir.Unit()
 	}
-	// if player.Dir.Len() > 0.01 {
-	// 	player.Facing = player.Dir.Unit()
-	// }
 
 	player.Pos = player.Pos.Add(player.Dir.Scaled(player.Accel * player.Speed * dt))
 	player.representHealth()

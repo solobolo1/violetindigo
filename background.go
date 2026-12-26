@@ -14,10 +14,11 @@ import (
 
 const wobble = 0.4
 const bumps = 1.5
+const lightPerCell = 200
 
 // InitRadius initializes player's aura radius through computing the terrain's noise into a radius around the player.
-func InitRadius(radius float64, Game *Game, BgSprites []*pixel.Sprite) *opengl.Canvas {
-	r := int(Game.player.Brightness * radius)
+func InitRadius(radius float64, g *Game, BgSprites []*pixel.Sprite) *opengl.Canvas {
+	r := int(g.player.Brightness * radius)
 
 	canvas := opengl.NewCanvas(pixel.R(-radius, -radius, radius, radius))
 
@@ -27,12 +28,12 @@ func InitRadius(radius float64, Game *Game, BgSprites []*pixel.Sprite) *opengl.C
 		for y := -limit; y <= limit; y++ {
 			p := pixel.V(float64(x)+0.5, float64(y)+0.5)
 			d := p.Unit()
-			n := Game.Terrain.perlin.Noise2D(d.X*bumps+100, d.Y*bumps+100) // +100 : Offset into noise (arbitrary)
+			n := g.Terrain.perlin.Noise2D(d.X*bumps+100, d.Y*bumps+100) // +100 : Offset into noise (arbitrary)
 			edge := float64(r) * (1 + wobble*n)
 			if p.Len() <= edge {
 				mat := pixel.IM
 				mat = mat.Moved(pixel.V(float64(x)+0.5, float64(y)+0.5))
-				BgSprites[int(Game.player.Power*float64(len(BgSprites)-1))].Draw(canvas, mat)
+				BgSprites[int(g.player.Power*float64(len(BgSprites)-1))].Draw(canvas, mat)
 			}
 		}
 	}
@@ -50,15 +51,7 @@ func MapRanges(x float64, ub float64, lb float64) float64 {
 	return (x-(-1))*(ub-lb)/(1-(-1)) + lb
 }
 
-// Skew skews a value.
-func Skew(x float64, sqfac float64) float64 {
-
-	x = math.Pow(math.Abs(x), sqfac)
-
-	return x
-}
-
-// ShiftColor bends a pallate index (0-63) along a power curve.
+// ShiftColor bends a pallete index (0-63) along a power curve.
 // A factor > 1 darkens it, and < 1 lightens it.
 func ShiftColor(x float64, factor float64) float64 {
 	x = x / 63
@@ -66,7 +59,7 @@ func ShiftColor(x float64, factor float64) float64 {
 	return x * 63
 }
 
-// generateTerrainTile returns the pallate index (0-63) for the tile at (x, y).
+// generateTerrainTile returns the pallete index (0-63) for the tile at (x, y).
 func generateTerrainTile(x int, y int, perlin *perlin.Perlin, pic pixel.Picture) int {
 	p := perlin.Noise2D(float64(x)/100, float64(y)/100)
 
@@ -81,26 +74,37 @@ func generateTerrainTile(x int, y int, perlin *perlin.Perlin, pic pixel.Picture)
 	return int(p)
 }
 
-// initializeBackground filles Game.BG with pallate indicies and draws each tile into the batch.
-func initializeBackground(BgSprites []*pixel.Sprite, canvas *pixel.Batch, Game *Game, pic pixel.Picture) {
-	var mat pixel.Matrix
+// initializeBackground fills Game.BG with pallete indicies.
+func (g *Game) initializeBackground(pic pixel.Picture) {
 	var in int
 	for j := range windowWidth {
 		for k := range windowHeight {
-			in = generateTerrainTile(j, k, Game.Terrain.perlin, pic)
-			Game.BG[j][k] = float64(in)
+			in = generateTerrainTile(j, k, g.Terrain.perlin, pic)
+			g.BG[j][k] = float64(in)
+		}
+	}
+}
+
+// drawBackground draws the background from the pallete index at BG[j][k] on the batch.
+func (g *Game) drawBackground(batch *pixel.Batch) {
+	batch.Clear()
+	var mat pixel.Matrix
+
+	for j := range windowWidth {
+		for k := range windowHeight {
 			mat = pixel.IM.Moved(pixel.V(float64(j)+0.5, float64(k)+0.5))
-			BgSprites[in].Draw(canvas, mat)
+			g.BgSprites[int(math.Floor(g.BG[j][k]))].Draw(batch, mat)
 		}
 	}
 }
 
 // GenerateBackground loads the pallate into Game.BgSprites and Game.BgColors, then generates the terrain. Call it once before InitRadius.
-func GenerateBackground(canvas *pixel.Batch, pic pixel.Picture, Game *Game) {
+func (g *Game) GenerateBackground(canvas *pixel.Batch, pic pixel.Picture) {
 	picData := pixel.PictureDataFromPicture(pic)
 	for i := range int(pic.Bounds().W()) {
-		Game.BgSprites = append(Game.BgSprites, pixel.NewSprite(pic, pixel.R(float64(i), 0, float64(i+1), 1)))
-		Game.BgColors = append(Game.BgColors, picData.Color(pixel.V(float64(i), 0)))
+		g.BgSprites = append(g.BgSprites, pixel.NewSprite(pic, pixel.R(float64(i), 0, float64(i+1), 1)))
+		g.BgColors = append(g.BgColors, picData.Color(pixel.V(float64(i), 0)))
 	}
-	initializeBackground(Game.BgSprites, canvas, Game, pic)
+	g.initializeBackground(pic)
+	g.drawBackground(canvas)
 }

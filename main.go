@@ -2,6 +2,7 @@ package main
 
 import (
 	"image"
+	"math"
 	"math/rand/v2"
 	"os"
 	"time"
@@ -48,9 +49,9 @@ func initializeGame() *Game {
 	Game := Game{
 		Terrain: Terrain{
 			seed:  rand.Int64(),
-			alpha: 2,
-			beta:  2,
-			n:     3,
+			alpha: 2, // How quickly finer noise layers fade
+			beta:  2, // How much finer each layer gets
+			n:     3, // Number of layers
 		},
 	}
 
@@ -101,7 +102,7 @@ func run() {
 	// Generate background
 	BGBatch := pixel.NewBatch(&pixel.TrianglesData{}, bgpic)
 
-	GenerateBackground(BGBatch, bgpic, Game)
+	Game.GenerateBackground(BGBatch, bgpic)
 
 	// Initialize player
 	pic, err := loadPicture("rsc/player.png")
@@ -111,7 +112,7 @@ func run() {
 
 	Game.player = NewPlayer(pic)
 
-	playerRadius := InitRadius(25, Game, Game.BgSprites)
+	playerRadius := InitRadius(math.Floor(rBase+Game.player.Power*50), Game, Game.BgSprites)
 
 	// Game loop
 	last := time.Now()
@@ -121,8 +122,10 @@ func run() {
 		dt := min(time.Since(last).Seconds(), 0.05)
 		last = time.Now()
 		in := readInput(win)
-		Game.player.Update(in, dt)
-
+		Game.player.Update(in, dt, Game)
+		if in.DashHeld {
+			Game.drawBackground(BGBatch)
+		}
 		mat := pixel.IM.Moved(canvas.Bounds().Center())
 		BGBatch.Draw(canvas)
 		DrawRadius(pixel.IM.Moved(Game.player.Pos), playerRadius, canvas)
