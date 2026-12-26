@@ -18,16 +18,16 @@ const windowWidth = 128
 const windowHeight = 96
 const windowScale = 8
 
-// Contains all essential Game data
+// Game holds all essential gameplay data
 type Game struct {
-	BG        [windowWidth][windowHeight]float64 // Background array
+	BG        [windowWidth][windowHeight]float64 // Palette index of each map cell, 0-63.
 	Terrain   Terrain                            // Terrain generation data
-	BgColors  []pixel.RGBA                       // Array of colors in bgpallate.png
+	BgColors  []pixel.RGBA                       // Array of colors in bgpallete.png
 	BgSprites []*pixel.Sprite                    // Array of Sprites from bgpallate.png
 	player    *Player                            // Player struct
 }
 
-// Contains all Terrain data
+// Terrain holds all essential terrain data
 type Terrain struct {
 	seed   int64 // Random seed
 	alpha  float64
@@ -36,7 +36,7 @@ type Terrain struct {
 	perlin *perlin.Perlin
 }
 
-// State machine for player move state.
+// State machine for player move state
 type Input struct {
 	Move         pixel.Vec
 	DashHeld     bool
@@ -88,7 +88,7 @@ func run() {
 	// Initialize Canvas(es)
 	canvas := opengl.NewCanvas(pixel.R(0, 0, windowWidth, windowHeight))
 	scene := opengl.NewCanvas(pixel.R(0, 0, windowWidth, windowHeight))
-	bgpic, err := loadPicture("rsc/bgpallate.png")
+	bgpic, err := loadPicture("rsc/bgpallete.png")
 	if err != nil {
 		panic(err)
 	}
@@ -111,7 +111,7 @@ func run() {
 
 	Game.player = NewPlayer(pic)
 
-	playerRadius := InitRadius(50, Game, Game.BgSprites)
+	playerRadius := InitRadius(25, Game, Game.BgSprites)
 
 	// Game loop
 	last := time.Now()

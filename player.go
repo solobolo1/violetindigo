@@ -13,23 +13,24 @@ import (
 type Player struct {
 	Sprite *pixel.Sprite // Pointer to Sprite object
 
-	Health     int     // Index to BgColors
-	Brightness float64 // 0-1.0 Health value
-	Power      float64 // power...
+	Health     int     // Pallette index for the player's color, set from Brightness
+	Brightness float64 // Remaining health, 0-1
+	Power      float64 // Aura color, 0 (dark) to 1 (light)
 
 	Pos    pixel.Vec // Position vector
-	Speed  float64   // Speed scalar
-	Dir    pixel.Vec // Direction vector
-	Accel  float64   // Acceleration scalar
-	Facing pixel.Vec // Direction player is facing
+	Speed  float64   // Base speed, in map cells per second
+	Dir    pixel.Vec // Current movement, 0 (still), 1 (fastest)
+	Accel  float64   // Speed multiplier, between 1-1.5, also chagned by Dash length.
+	Facing pixel.Vec // Aim direction, always magnitude = 1
 
-	Charging   bool
-	DashAccel  float64 // Dash Acceleration scalar
-	DashCharge float64 // Dash charge distance
+	Charging   bool    // Whether space is held
+	DashAccel  float64 // How fast DashCharge grows, increases while charging
+	DashCharge float64 // Dash distance so far in map cells
 }
 
 const turnSpeed = 4.0
 
+// NewPlayer initializes a Player struct.
 func NewPlayer(pic pixel.Picture) *Player {
 	Player := &Player{
 		Sprite:     pixel.NewSprite(pic, pic.Bounds()),
@@ -45,6 +46,7 @@ func NewPlayer(pic pixel.Picture) *Player {
 	return Player
 }
 
+// lockInFrame locks the player within the window frame.
 func lockInFrame(vec pixel.Vec) pixel.Vec {
 	if vec.X > windowWidth {
 		vec.X = windowWidth
@@ -61,10 +63,12 @@ func lockInFrame(vec pixel.Vec) pixel.Vec {
 	return vec
 }
 
+// representHealth sets Health to the palette index matching Brightness.
 func (player *Player) representHealth() {
 	player.Health = int(player.Brightness * 63)
 }
 
+// drawDashHelper draws an opaque player sprite where the dash would land.
 func (player *Player) drawDashHelper(canvas *opengl.Canvas) {
 	nm := lockInFrame(player.Pos.Add(player.Facing.Scaled(player.DashCharge)))
 	mat := pixel.IM.Moved(nm)
@@ -72,6 +76,13 @@ func (player *Player) drawDashHelper(canvas *opengl.Canvas) {
 	player.Sprite.DrawColorMask(canvas, mat, pixel.Alpha(0.4))
 }
 
+// drainLight drains 'want' amount of light from the background of a given range around the player and returns how much it got.
+// TODO: not implemented.
+func (g *Game) drainLight(want float64) float64 {
+	return 0
+}
+
+// readInput returns the movement and dash keys for this frame.
 func readInput(win *opengl.Window) Input {
 	i := Input{
 		Move:         pixel.ZV,
@@ -102,6 +113,7 @@ func readInput(win *opengl.Window) Input {
 	return i
 }
 
+// Update advances the player by dt seconds, handling aiming, movement, dash charging and release, calling lockInFrame().
 func (player *Player) Update(in Input, dt float64) {
 	if in.Move != pixel.ZV {
 		diff := math.Remainder(in.Move.Angle()-player.Facing.Angle(), 2*math.Pi)
@@ -164,6 +176,7 @@ func (player *Player) Update(in Input, dt float64) {
 	player.Pos = lockInFrame(player.Pos)
 }
 
+// Draw draws the player, calling drawDashhelper() while charging.
 func (player *Player) Draw(canvas *opengl.Canvas, colors []pixel.RGBA) {
 	mat := pixel.IM
 	mat = mat.Moved(player.Pos)
