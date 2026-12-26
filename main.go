@@ -10,39 +10,42 @@ import (
 	_ "image/png"
 
 	"github.com/aquilax/go-perlin"
-	"github.com/gopxl/pixel/v2"                 // Back end
-	"github.com/gopxl/pixel/v2/backends/opengl" // Real window
+	"github.com/gopxl/pixel/v2"
+	"github.com/gopxl/pixel/v2/backends/opengl"
 )
 
-const WINDOW_WIDTH = 128
-const WINDOW_HEIGHT = 96
-const PLAYER_PRIO = 5
+const windowWidth = 128
+const windowHeight = 96
+const windowScale = 8
 
+// Contains all essential Game data
 type Game struct {
-	BG        [WINDOW_WIDTH][WINDOW_HEIGHT]int
-	KeyLock   *uint8
-	Terrain   Terrain
-	BgColors  []pixel.RGBA
-	BgSprites []*pixel.Sprite
-	player    *Player
+	BG        [windowWidth][windowHeight]float64 // Background array
+	Terrain   Terrain                            // Terrain generation data
+	BgColors  []pixel.RGBA                       // Array of colors in bgpallate.png
+	BgSprites []*pixel.Sprite                    // Array of Sprites from bgpallate.png
+	player    *Player                            // Player struct
 }
 
+// Contains all Terrain data
 type Terrain struct {
-	seed   int64
+	seed   int64 // Random seed
 	alpha  float64
 	beta   float64
 	n      int32
 	perlin *perlin.Perlin
 }
 
-type Entity interface {
-	Move(canvas *opengl.Canvas)
-	representHealth()
+// State machine for player move state.
+type Input struct {
+	Move         pixel.Vec
+	DashHeld     bool
+	DashReleased bool
 }
 
+// Initializes Game and Terrain structs
 func initializeGame() *Game {
 	Game := Game{
-		KeyLock: new(uint8),
 		Terrain: Terrain{
 			seed:  rand.Int64(),
 			alpha: 2,
@@ -55,6 +58,7 @@ func initializeGame() *Game {
 	return &Game
 }
 
+// Loads an image as a pixel.Picture
 func loadPicture(path string) (pixel.Picture, error) {
 	file, err := os.Open(path)
 	if err != nil {
@@ -69,13 +73,10 @@ func loadPicture(path string) (pixel.Picture, error) {
 }
 
 func run() {
-	/*
-		Initialize window
-	*/
-
+	//	Initialize window
 	cfg := opengl.WindowConfig{
 		Title:  "Violetindigo",
-		Bounds: pixel.R(0, 0, WINDOW_WIDTH*8, WINDOW_HEIGHT*8),
+		Bounds: pixel.R(0, 0, windowWidth*windowScale, windowHeight*windowScale),
 		VSync:  true,
 	}
 
@@ -84,12 +85,9 @@ func run() {
 		panic(err)
 	}
 
-	/*
-		Initialize Canvas(es) and KeyLock
-	*/
-
-	canvas := opengl.NewCanvas(pixel.R(0, 0, WINDOW_WIDTH, WINDOW_HEIGHT))
-	scene := opengl.NewCanvas(pixel.R(0, 0, WINDOW_WIDTH, WINDOW_HEIGHT))
+	// Initialize Canvas(es)
+	canvas := opengl.NewCanvas(pixel.R(0, 0, windowWidth, windowHeight))
+	scene := opengl.NewCanvas(pixel.R(0, 0, windowWidth, windowHeight))
 	bgpic, err := loadPicture("rsc/bgpallate.png")
 	if err != nil {
 		panic(err)
@@ -98,25 +96,14 @@ func run() {
 	canvas.SetSmooth(false)
 	scene.SetSmooth(false)
 
-	/*
-		Initialize Game
-	*/
-
 	Game := initializeGame()
 
-	/*
-		Generate Background
-	*/
-
+	// Generate background
 	BGBatch := pixel.NewBatch(&pixel.TrianglesData{}, bgpic)
 
 	GenerateBackground(BGBatch, bgpic, Game)
-	BGBatch.Draw(canvas)
 
-	/*
-		Initialize Player
-	*/
-
+	// Initialize player
 	pic, err := loadPicture("rsc/player.png")
 	if err != nil {
 		panic(err)
@@ -124,22 +111,24 @@ func run() {
 
 	Game.player = NewPlayer(pic)
 
-	playerRadius := InitRadius(30, Game, bgpic, Game.BgSprites)
+	playerRadius := InitRadius(50, Game, Game.BgSprites)
 
+	// Game loop
 	last := time.Now()
 	for !win.Closed() {
 		win.Clear(color.Black)
 
-		dt := time.Since(last).Seconds()
+		dt := min(time.Since(last).Seconds(), 0.05)
 		last = time.Now()
+		in := readInput(win)
+		Game.player.Update(in, dt)
 
 		mat := pixel.IM.Moved(canvas.Bounds().Center())
 		BGBatch.Draw(canvas)
 		DrawRadius(pixel.IM.Moved(Game.player.Pos), playerRadius, canvas)
 		canvas.Draw(scene, mat)
-		Game.player.LogicalMove(win, dt, scene, Game)
-		Game.player.Move(scene, Game)
-		mat = mat.Scaled(pixel.ZV, 8)
+		Game.player.Draw(scene, Game.BgColors)
+		mat = mat.Scaled(pixel.ZV, windowScale)
 		scene.Draw(win, mat)
 		win.Update()
 	}
