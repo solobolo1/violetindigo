@@ -26,6 +26,8 @@ type Game struct {
 	BgColors  []pixel.RGBA                       // Array of colors in bgpallete.png
 	BgSprites []*pixel.Sprite                    // Array of Sprites from bgpallate.png
 	player    *Player                            // Player struct
+	pixels    []uint8                            // RGBA bytes for background
+
 }
 
 // Terrain holds all essential terrain data
@@ -53,8 +55,8 @@ func initializeGame() *Game {
 			beta:  2, // How much finer each layer gets
 			n:     3, // Number of layers
 		},
+		pixels: make([]uint8, windowWidth*windowHeight*4),
 	}
-
 	Game.Terrain.perlin = perlin.NewPerlin(Game.Terrain.alpha, Game.Terrain.beta, Game.Terrain.n, Game.Terrain.seed)
 	return &Game
 }
@@ -100,9 +102,8 @@ func run() {
 	Game := initializeGame()
 
 	// Generate background
-	BGBatch := pixel.NewBatch(&pixel.TrianglesData{}, bgpic)
 
-	Game.GenerateBackground(BGBatch, bgpic)
+	Game.GenerateBackground(canvas, bgpic)
 
 	// Initialize player
 	pic, err := loadPicture("rsc/player.png")
@@ -124,12 +125,11 @@ func run() {
 		in := readInput(win)
 		Game.player.Update(in, dt, Game)
 		if in.DashHeld {
-			Game.drawBackground(BGBatch)
+			Game.drawBackground(canvas)
 		}
 		mat := pixel.IM.Moved(canvas.Bounds().Center())
-		BGBatch.Draw(canvas)
-		DrawRadius(pixel.IM.Moved(Game.player.Pos), playerRadius, canvas)
 		canvas.Draw(scene, mat)
+		DrawRadius(pixel.IM.Moved(Game.player.Pos), playerRadius, scene)
 		Game.player.Draw(scene, Game.BgColors)
 		mat = mat.Scaled(pixel.ZV, windowScale)
 		scene.Draw(win, mat)

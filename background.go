@@ -86,20 +86,22 @@ func (g *Game) initializeBackground(pic pixel.Picture) {
 }
 
 // drawBackground draws the background from the pallete index at BG[j][k] on the batch.
-func (g *Game) drawBackground(batch *pixel.Batch) {
-	batch.Clear()
-	var mat pixel.Matrix
+func (g *Game) drawBackground(canvas *opengl.Canvas) {
 
-	for j := range windowWidth {
-		for k := range windowHeight {
-			mat = pixel.IM.Moved(pixel.V(float64(j)+0.5, float64(k)+0.5))
-			g.BgSprites[int(math.Floor(g.BG[j][k]))].Draw(batch, mat)
+	for x := range windowWidth {
+		for y := range windowHeight {
+			c := g.BgColors[int(g.BG[x][y])]
+			i := (y*windowWidth + x) * 4
+
+			g.pixels[i], g.pixels[i+1], g.pixels[i+2], g.pixels[i+3] = uint8(c.R*255), uint8(c.G*255), uint8(c.B*255), 255
 		}
 	}
+
+	canvas.SetPixels(g.pixels)
 }
 
-// GenerateBackground loads the pallate into Game.BgSprites and Game.BgColors, then generates the terrain. Call it once before InitRadius.
-func (g *Game) GenerateBackground(canvas *pixel.Batch, pic pixel.Picture) {
+// GenerateBackground loads the pallate into Game.BgSprites and Game.BgColors, then generates the terrain. Call it once before InitRadius.5
+func (g *Game) GenerateBackground(canvas *opengl.Canvas, pic pixel.Picture) {
 	picData := pixel.PictureDataFromPicture(pic)
 	for i := range int(pic.Bounds().W()) {
 		g.BgSprites = append(g.BgSprites, pixel.NewSprite(pic, pixel.R(float64(i), 0, float64(i+1), 1)))
