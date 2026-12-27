@@ -16,36 +16,6 @@ const wobble = 0.4
 const bumps = 1.5
 const lightPerCell = 200
 
-// InitRadius initializes player's aura radius through computing the terrain's noise into a radius around the player.
-func InitRadius(radius float64, g *Game, BgSprites []*pixel.Sprite) *opengl.Canvas {
-	r := int(g.player.Brightness * radius)
-
-	canvas := opengl.NewCanvas(pixel.R(-radius, -radius, radius, radius))
-
-	limit := int(float64(r) * (1 + wobble))
-
-	for x := -limit; x <= limit; x++ {
-		for y := -limit; y <= limit; y++ {
-			p := pixel.V(float64(x)+0.5, float64(y)+0.5)
-			d := p.Unit()
-			n := g.Terrain.perlin.Noise2D(d.X*bumps+100, d.Y*bumps+100) // +100 : Offset into noise (arbitrary)
-			edge := float64(r) * (1 + wobble*n)
-			if p.Len() <= edge {
-				mat := pixel.IM
-				mat = mat.Moved(pixel.V(float64(x)+0.5, float64(y)+0.5))
-				BgSprites[int(g.player.Power*float64(len(BgSprites)-1))].Draw(canvas, mat)
-			}
-		}
-	}
-
-	return canvas
-}
-
-// DrawRadius draws the aura radius around the player.
-func DrawRadius(mat pixel.Matrix, radiusCanvas *opengl.Canvas, canvas *opengl.Canvas) {
-	radiusCanvas.Draw(canvas, mat)
-}
-
 // MapRanges maps a value in a given range to another range.
 func MapRanges(x float64, ub float64, lb float64) float64 {
 	return (x-(-1))*(ub-lb)/(1-(-1)) + lb

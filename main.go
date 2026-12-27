@@ -2,7 +2,6 @@ package main
 
 import (
 	"image"
-	"math"
 	"math/rand/v2"
 	"os"
 	"time"
@@ -25,18 +24,17 @@ type Game struct {
 	Terrain   Terrain                            // Terrain generation data
 	BgColors  []pixel.RGBA                       // Array of colors in bgpallete.png
 	BgSprites []*pixel.Sprite                    // Array of Sprites from bgpallate.png
-	player    *Player                            // Player struct
 	pixels    []uint8                            // RGBA bytes for background
-
+	player    *Player                            // Player struct
 }
 
 // Terrain holds all essential terrain data
 type Terrain struct {
+	perlin *perlin.Perlin
 	seed   int64 // Random seed
 	alpha  float64
 	beta   float64
 	n      int32
-	perlin *perlin.Perlin
 }
 
 // State machine for player move state
@@ -91,6 +89,7 @@ func run() {
 	// Initialize Canvas(es)
 	canvas := opengl.NewCanvas(pixel.R(0, 0, windowWidth, windowHeight))
 	scene := opengl.NewCanvas(pixel.R(0, 0, windowWidth, windowHeight))
+
 	bgpic, err := loadPicture("rsc/bgpallete.png")
 	if err != nil {
 		panic(err)
@@ -113,7 +112,10 @@ func run() {
 
 	Game.player = NewPlayer(pic)
 
-	playerRadius := InitRadius(math.Floor(rBase+Game.player.Power*50), Game, Game.BgSprites)
+	// Initialize player aura
+	auraColor := Game.BgColors[int(Game.player.Power*63)]
+	Game.player.Aura = NewAura(maxRadius, 100)
+	Game.player.Aura.Redraw(Game.player.radius(), auraColor, Game.Terrain.perlin)
 
 	// Game loop
 	last := time.Now()
@@ -129,7 +131,7 @@ func run() {
 		}
 		mat := pixel.IM.Moved(canvas.Bounds().Center())
 		canvas.Draw(scene, mat)
-		DrawRadius(pixel.IM.Moved(Game.player.Pos), playerRadius, scene)
+		Game.player.Aura.Draw(scene, Game.player.Pos)
 		Game.player.Draw(scene, Game.BgColors)
 		mat = mat.Scaled(pixel.ZV, windowScale)
 		scene.Draw(win, mat)

@@ -11,26 +11,37 @@ import (
 )
 
 type Player struct {
+	Facing pixel.Vec // Aim direction, always magnitude = 1
+	Dir    pixel.Vec // Current movement, 0 (still), 1 (fastest)
+	Pos    pixel.Vec // Position vector
+
 	Sprite *pixel.Sprite // Pointer to Sprite object
 
-	Health     int     // Pallette index for the player's color, set from Brightness
-	Brightness float64 // Remaining health, 0-1
-	Power      float64 // Aura color, 0 (dark) to 1 (light)
+	Brightness int     // Pallette index for the player's color, set from Brightness
+	Health     float64 // Remaining health, 0-1
 
-	Pos    pixel.Vec // Position vector
-	Speed  float64   // Base speed, in map cells per second
-	Dir    pixel.Vec // Current movement, 0 (still), 1 (fastest)
-	Accel  float64   // Speed multiplier, between 1-1.5, also chagned by Dash length.
-	Facing pixel.Vec // Aim direction, always magnitude = 1
+	Power   float64 // Aura color, 0 (dark) to 1 (light)
+	AuraAmt float64 // Total amount of player aura (aura size)
+	Aura    *Aura   // Pointer to Aura struct
 
-	Charging   bool    // Whether space is held
+	Speed float64 // Base speed, in map cells per second
+	Accel float64 // Speed multiplier, between 1-1.5, also chagned by Dash length.
+
 	DashAccel  float64 // How fast DashCharge grows, increases while charging
 	DashCharge float64 // Dash distance so far in map cells
+
+	Charging bool // Whether space is held
 }
 
 const turnSpeed = 4.0
 const rBase = 5
 const drainRangeOffset = 10
+const maxRadius = rBase + 50
+
+// radius returns the player's base radius in map cells, from 5 to 55
+func (player *Player) radius() float64 {
+	return math.Floor(rBase + player.AuraAmt*50)
+}
 
 // NewPlayer initializes a Player struct.
 func NewPlayer(pic pixel.Picture) *Player {
@@ -38,12 +49,13 @@ func NewPlayer(pic pixel.Picture) *Player {
 		Sprite:     pixel.NewSprite(pic, pic.Bounds()),
 		Pos:        pixel.V(windowWidth/2, windowHeight/2),
 		Power:      0.01,
+		AuraAmt:    0.01,
 		Speed:      25,
 		Accel:      1,
 		Facing:     pixel.V(1, 0),
 		DashAccel:  1.0,
-		Health:     4,
-		Brightness: 1.0,
+		Brightness: 0,
+		Health:     1.0,
 	}
 	return Player
 }
@@ -65,9 +77,9 @@ func lockInFrame(vec pixel.Vec) pixel.Vec {
 	return vec
 }
 
-// representHealth sets Health to the palette index matching Brightness.
+// representHealth sets Brightness to the palette index matching Health.
 func (player *Player) representHealth() {
-	player.Health = int(player.Brightness * 63)
+	player.Brightness = int(player.Health * 63)
 }
 
 // drawDashHelper draws an opaque player sprite where the dash would land.
@@ -80,7 +92,7 @@ func (player *Player) drawDashHelper(canvas *opengl.Canvas) {
 
 // drainLight drains 'want' amount of light from the background of a given range around the player and returns how much it got.
 func (g *Game) drainLight(want float64) float64 {
-	drainRange := int(math.Floor(rBase+g.player.Power*50) + drainRangeOffset)
+	drainRange := int(g.player.radius()) + drainRangeOffset
 
 	totalLight := 0.0
 	var cells []*float64
@@ -164,14 +176,14 @@ func (player *Player) Update(in Input, dt float64, g *Game) {
 			player.Accel -= 0.6 * dt
 		}
 
-		if player.DashCharge < math.Floor(rBase+player.Power*50)+5 {
+		if player.DashCharge < player.radius()+5 {
 			want := player.DashAccel * 0.1 * dt * lightPerCell
 			got := g.drainLight(want)
 			player.DashCharge += got / lightPerCell
 			player.DashAccel += 60 * dt
-			if player.Brightness > 0.1 {
-				player.Brightness -= 0.1 * dt
-			}
+			// if player.Brightness > 0.1 {
+			// 	player.Brightness -= 0.1 * dt
+			// }
 		}
 	}
 
@@ -212,5 +224,5 @@ func (player *Player) Draw(canvas *opengl.Canvas, colors []pixel.RGBA) {
 	if player.Charging {
 		player.drawDashHelper(canvas)
 	}
-	player.Sprite.DrawColorMask(canvas, mat, colors[player.Health])
+	player.Sprite.DrawColorMask(canvas, mat, colors[player.Brightness])
 }
