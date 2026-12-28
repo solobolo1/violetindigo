@@ -8,7 +8,7 @@ import (
 	_ "image/png"
 
 	"github.com/aquilax/go-perlin"
-	"github.com/gopxl/pixel/v2" // Back end
+	"github.com/gopxl/pixel/v2"
 	"github.com/gopxl/pixel/v2/backends/opengl"
 )
 
@@ -55,7 +55,7 @@ func (g *Game) initializeBackground(pic pixel.Picture) {
 	}
 }
 
-// drawBackground draws the background from the pallete index at BG[j][k] on the batch.
+// drawBackground draws the background from the pallete index at BG[j][k] on the canvas.
 func (g *Game) drawBackground(canvas *opengl.Canvas) {
 
 	for x := range windowWidth {
@@ -70,11 +70,10 @@ func (g *Game) drawBackground(canvas *opengl.Canvas) {
 	canvas.SetPixels(g.pixels)
 }
 
-// GenerateBackground loads the pallate into Game.BgSprites and Game.BgColors, then generates the terrain. Call it once before InitRadius.5
+// GenerateBackground loads the pallate into Game.BgColors, then generates the terrain.
 func (g *Game) GenerateBackground(canvas *opengl.Canvas, pic pixel.Picture) {
 	picData := pixel.PictureDataFromPicture(pic)
 	for i := range int(pic.Bounds().W()) {
-		g.BgSprites = append(g.BgSprites, pixel.NewSprite(pic, pixel.R(float64(i), 0, float64(i+1), 1)))
 		g.BgColors = append(g.BgColors, picData.Color(pixel.V(float64(i), 0)))
 	}
 	g.initializeBackground(pic)

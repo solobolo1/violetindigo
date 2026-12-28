@@ -37,7 +37,7 @@ type Terrain struct {
 	n      int32
 }
 
-// State machine for player move state
+// Input holds data describing the player's active move state
 type Input struct {
 	Move         pixel.Vec
 	DashHeld     bool
@@ -113,9 +113,7 @@ func run() {
 	Game.player = NewPlayer(pic)
 
 	// Initialize player aura
-	auraColor := Game.BgColors[int(Game.player.Power*63)]
 	Game.player.Aura = NewAura(maxRadius, 100)
-	Game.player.Aura.Redraw(Game.player.radius(), auraColor, Game.Terrain.perlin)
 
 	// Game loop
 	last := time.Now()
@@ -126,6 +124,9 @@ func run() {
 		last = time.Now()
 		in := readInput(win)
 		Game.player.Update(in, dt, Game)
+		auraColor := Game.BgColors[int(Game.player.power()*63)]
+		Game.player.Aura.Redraw(Game.player.radius(), auraColor, Game.Terrain.perlin)
+
 		if in.DashHeld {
 			Game.drawBackground(canvas)
 		}

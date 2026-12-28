@@ -14,6 +14,8 @@ type Aura struct {
 	canvas *opengl.Canvas // The aura image centered at 0,0
 	half   int            // Half the canvas width in map cells
 	offset float64        // Where to sample noise (for distinct aura shapes)
+	radius float64        // Radius of last redraw
+	color  pixel.RGBA     // Color of last redraw
 }
 
 // NewAura returns an aura that can grow up to maxRadius. Call it only after window has been initialized.
@@ -29,8 +31,13 @@ func NewAura(maxRadius, offset float64) *Aura {
 	return &a
 }
 
-// Redraw repaints the aura around the given radius and color.
+// Redraw repaints the aura around the given radius and color if it has changed.
 func (a *Aura) Redraw(radius float64, color pixel.RGBA, noise *perlin.Perlin) {
+	if radius == a.radius && color == a.color {
+		return
+	}
+	a.radius, a.color = radius, color
+
 	w := 2 * a.half
 
 	for x := -a.half; x < a.half; x++ {

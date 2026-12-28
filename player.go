@@ -17,16 +17,17 @@ type Player struct {
 
 	Sprite *pixel.Sprite // Pointer to Sprite object
 
-	Brightness int     // Pallette index for the player's color, set from Brightness
+	Brightness int     // Pallette index for the player's color, set from Health
 	Health     float64 // Remaining health, 0-1
 
-	Power   float64 // Aura color, 0 (dark) to 1 (light)
-	AuraAmt float64 // Total amount of player aura (aura size)
-	Aura    *Aura   // Pointer to Aura struct
+	Aura     *Aura   // Pointer to Aura struct
+	MaxLight float64 // How much total light the player can hold.
+	Light    float64 // How much light the player currently has.
 
 	Speed float64 // Base speed, in map cells per second
 	Accel float64 // Speed multiplier, between 1-1.5, also chagned by Dash length.
 
+	DashMax    float64 // Maximum dash distance
 	DashAccel  float64 // How fast DashCharge grows, increases while charging
 	DashCharge float64 // Dash distance so far in map cells
 
@@ -38,9 +39,14 @@ const rBase = 5
 const drainRangeOffset = 10
 const maxRadius = rBase + 50
 
-// radius returns the player's base radius in map cells, from 5 to 55
+// radius returns the player's base radius in map cells from 5 to 55.
 func (player *Player) radius() float64 {
-	return math.Floor(rBase + player.AuraAmt*50)
+	return math.Floor(rBase + player.power()*50)
+}
+
+// power returns how full the player's light is from 0 to 1.
+func (player *Player) power() float64 {
+	return min(1, player.Light/player.MaxLight)
 }
 
 // NewPlayer initializes a Player struct.
@@ -48,10 +54,10 @@ func NewPlayer(pic pixel.Picture) *Player {
 	Player := &Player{
 		Sprite:     pixel.NewSprite(pic, pic.Bounds()),
 		Pos:        pixel.V(windowWidth/2, windowHeight/2),
-		Power:      0.01,
-		AuraAmt:    0.01,
 		Speed:      25,
 		Accel:      1,
+		MaxLight:   20000,
+		Light:      200,
 		Facing:     pixel.V(1, 0),
 		DashAccel:  1.0,
 		Brightness: 0,
@@ -90,8 +96,8 @@ func (player *Player) drawDashHelper(canvas *opengl.Canvas) {
 	player.Sprite.DrawColorMask(canvas, mat, pixel.Alpha(0.4))
 }
 
-// drainLight drains 'want' amount of light from the background of a given range around the player and returns how much it got.
-func (g *Game) drainLight(want float64) float64 {
+// drainLightFromBG drains 'want' amount of light from the background of a given range around the player and returns how much it got.
+func (g *Game) drainLightFromBG(want float64) float64 {
 	drainRange := int(g.player.radius()) + drainRangeOffset
 
 	totalLight := 0.0
@@ -171,25 +177,34 @@ func (player *Player) Update(in Input, dt float64, g *Game) {
 		player.Accel = max(1, player.Accel)
 	}
 
+	if in.DashHeld && !player.Charging {
+		player.DashMax = player.radius() + 5
+	}
+
 	if in.DashHeld {
 		if player.Accel > 0.2 {
 			player.Accel -= 0.6 * dt
 		}
 
-		if player.DashCharge < player.radius()+5 {
+		if player.DashCharge < player.DashMax {
 			want := player.DashAccel * 0.1 * dt * lightPerCell
-			got := g.drainLight(want)
+			got := g.drainLightFromBG(want)
+			if got < want { // Not enough light in background, so take the rest from aura
+				fromAura := min(want-got, player.Light)
+				player.Light -= fromAura
+				got += fromAura
+
+			}
 			player.DashCharge += got / lightPerCell
-			player.DashAccel += 60 * dt
-			// if player.Brightness > 0.1 {
-			// 	player.Brightness -= 0.1 * dt
-			// }
+			if got > 0 {
+				player.DashAccel += 60 * dt
+			}
 		}
 	}
 
 	if in.DashReleased {
 		player.Pos = player.Pos.Add(player.Facing.Scaled(player.DashCharge))
-		player.Accel = max(1, player.DashCharge/4)
+		player.Accel = max(1, min(3, player.DashCharge/4))
 		s := max(player.Dir.Len(), min(1, player.DashCharge/4))
 		player.Dir = player.Facing.Scaled(s)
 
