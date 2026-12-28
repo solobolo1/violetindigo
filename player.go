@@ -5,13 +5,14 @@ import (
 
 	_ "image/png"
 	"math"
+	"slices"
 
 	"github.com/gopxl/pixel/v2"
 	"github.com/gopxl/pixel/v2/backends/opengl"
 )
 
 type Player struct {
-	Body Body // Pointer to Body struct within the
+	Body // Position and movement
 
 	Sprite *pixel.Sprite // Pointer to Sprite object
 
@@ -35,6 +36,7 @@ const drainRangeOffset = 10
 const maxRadius = rBase + 50
 const lightPerHP = 8000
 const minHealth = 0.1
+const hitRange = 4
 
 // NewPlayer initializes a Player struct.
 func NewPlayer(pic pixel.Picture) *Player {
@@ -89,7 +91,7 @@ func (p *Player) representHealth() {
 
 // drawDashHelper draws a faded player sprite where the dash would land.
 func (p *Player) drawDashHelper(canvas *opengl.Canvas) {
-	nm := lockInFrame(p.Body.Pos.Add(p.Body.Facing.Scaled(p.DashCharge)))
+	nm := lockInFrame(p.Pos.Add(p.Facing.Scaled(p.DashCharge)))
 	mat := pixel.IM.Moved(nm)
 
 	p.Sprite.DrawColorMask(canvas, mat, pixel.Alpha(0.4))
@@ -164,8 +166,8 @@ func (p *Player) charge(dt float64, g *Game) {
 		p.DashMax = p.radius() + 5
 	}
 
-	if p.Body.Accel > 0.2 {
-		p.Body.Accel -= 0.6 * dt
+	if p.Accel > 0.2 {
+		p.Accel -= 0.6 * dt
 	}
 
 	if p.DashCharge < p.DashMax {
@@ -180,7 +182,7 @@ func (p *Player) charge(dt float64, g *Game) {
 
 // gatherLight takes up to want light from the ground, then the aura, then the player's health and returns how much it got.
 func (p *Player) gatherLight(want float64, g *Game) float64 {
-	got := g.drainLightFromBG(p.Body.Pos, int(p.radius())+drainRangeOffset, want)
+	got := g.drainLightFromBG(p.Pos, int(p.radius())+drainRangeOffset, want)
 	if got < want { // Not enough light in background, so take the rest from aura
 		fromAura := min(want-got, p.Light)
 		p.Light -= fromAura
@@ -197,12 +199,29 @@ func (p *Player) gatherLight(want float64, g *Game) float64 {
 	return got
 }
 
+func (g *Game) hitEnemies(start, end pixel.Vec, dmg float64) {
+	gained := 0.0
+	for _, e := range g.enemies {
+		if distToSegment(e.Pos, start, end) > hitRange {
+			continue
+		}
+		e.damage(dmg)
+		if e.isDead() {
+			gained += e.Light
+		}
+	}
+	g.enemies = slices.DeleteFunc(g.enemies, func(e *Enemy) bool { return e.isDead() })
+	g.player.Light = min(g.player.MaxLight, g.player.Light+gained)
+}
+
 // releaseDash executes the player's dash, only called after charging.
-func (p *Player) releaseDash() {
-	p.Body.Pos = p.Body.Pos.Add(p.Body.Facing.Scaled(p.DashCharge))
-	p.Body.Accel = max(1, min(3, p.DashCharge/4))
-	s := max(p.Body.Dir.Len(), min(1, p.DashCharge/4))
-	p.Body.Dir = p.Body.Facing.Scaled(s)
+func (p *Player) releaseDash(g *Game) {
+	start := p.Pos
+	p.Pos = lockInFrame(p.Pos.Add(p.Facing.Scaled(p.DashCharge)))
+	g.hitEnemies(start, p.Pos, p.DashCharge)
+	p.Accel = max(1, min(3, p.DashCharge/4))
+	s := max(p.Dir.Len(), min(1, p.DashCharge/4))
+	p.Dir = p.Facing.Scaled(s)
 
 	p.DashAccel = 1.0
 	p.DashCharge = 0.0
@@ -211,27 +230,27 @@ func (p *Player) releaseDash() {
 // Update advances the player by dt seconds, handling aiming, movement, dash charging and release.
 func (p *Player) Update(in Input, dt float64, g *Game) {
 	if in.Move != pixel.ZV {
-		p.Body.aim(in.Move, dt)
+		p.aim(in.Move, dt)
 	} else {
-		p.Body.slowDown(dt)
+		p.slowDown(dt)
 	}
 
 	if in.DashHeld {
 		p.charge(dt, g)
 	}
 	if in.DashReleased {
-		p.releaseDash()
+		p.releaseDash(g)
 	}
 	p.Charging = in.DashHeld
 
-	p.Body.move(in.Move, dt)
+	p.move(in.Move, dt)
 	p.representHealth()
 }
 
 // Draw draws the player, calling drawDashhelper() while charging.
 func (p *Player) Draw(canvas *opengl.Canvas, colors []pixel.RGBA) {
 	mat := pixel.IM
-	mat = mat.Moved(p.Body.Pos)
+	mat = mat.Moved(p.Pos)
 	if p.Charging {
 		p.drawDashHelper(canvas)
 	}

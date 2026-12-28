@@ -29,6 +29,7 @@ type Game struct {
 	BgColors []pixel.RGBA                       // Array of colors in bgpallete.png
 	pixels   []uint8                            // RGBA bytes for background
 	player   *Player                            // Player struct
+	enemies  []*Enemy                           // Array of enemies
 }
 
 // Terrain holds all essential terrain data
@@ -76,6 +77,17 @@ func loadPicture(path string) (pixel.Picture, error) {
 	return pixel.PictureDataFromImage(img), nil
 }
 
+// distToSegment returns the distance from p to the line from a to b.
+func distToSegment(p, a, b pixel.Vec) float64 {
+	ab := b.Sub(a)
+	lenSq := ab.Dot(ab)
+	if lenSq == 0 {
+		return p.Sub(a).Len()
+	}
+	t := max(0, min(1, p.Sub(a).Dot(ab)/lenSq))
+	return p.Sub(a.Add(ab.Scaled(t))).Len()
+}
+
 func run() {
 	//	Initialize window
 	cfg := opengl.WindowConfig{
@@ -118,6 +130,14 @@ func run() {
 	// Initialize player aura
 	Game.player.Aura = NewAura(maxRadius, 100)
 
+	// Initialize enemy
+	pic, err = loadPicture("rsc/enemy.png")
+	if err != nil {
+		panic(err)
+	}
+	testEnemy := NewEnemy(pic, pixel.V(50, 50), 1000)
+	Game.enemies = append(Game.enemies, testEnemy)
+
 	// Game loop
 	last := time.Now()
 	for !win.Closed() {
@@ -142,6 +162,10 @@ func run() {
 
 		Game.player.Aura.Draw(scene, Game.player.Body.Pos)
 		Game.player.Draw(scene, Game.BgColors)
+
+		for _, e := range Game.enemies {
+			e.Draw(scene)
+		}
 
 		mat = mat.Scaled(pixel.ZV, windowScale)
 		scene.Draw(win, mat)
