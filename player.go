@@ -35,6 +35,12 @@ type Player struct {
 	DashMax    float64 // Maximum dash distance
 	DashAccel  float64 // How fast DashCharge grows, increases while charging
 	DashCharge float64 // Dash distance so far in map cells
+	Immune     float64 // Seconds left during which the player can't be hurt
+
+	DashVel    pixel.Vec // * Direction and speed of current dash
+	DashTime   float64   // * Seconds left in the dash
+	DashDamage float64   // * Damage the current dash deals
+	dashHit    []*Enemy  // * Enemies already hit by this dash
 
 	Charging bool // Whether space is held
 }
@@ -93,7 +99,7 @@ func (p *Player) representHealth() {
 // drawDashHelper draws a faded player sprite where the dash would land.
 func (p *Player) drawDashHelper(canvas *opengl.Canvas) {
 	nm := lockInFrame(p.Pos.Add(p.Facing.Scaled(p.DashCharge)))
-	mat := pixel.IM.Moved(nm)
+	mat := pixel.IM.Scaled(pixel.ZV, spriteScale).Rotated(pixel.ZV, p.Facing.Angle()).Moved(nm)
 
 	p.Sprite.DrawColorMask(canvas, mat, pixel.Alpha(0.4))
 }
@@ -200,12 +206,17 @@ func (p *Player) gatherLight(want float64, g *Game) float64 {
 	return got
 }
 
+// hitEnemies checks to see if the player has dashed through any enemies, damaging them. If this dash killed the enemy, the enemy is removed from enemies, and their light value is added to the player's.
 func (g *Game) hitEnemies(start, end pixel.Vec, dmg float64) {
 	gained := 0.0
 	for _, e := range g.enemies {
+		if slices.Contains(g.player.dashHit, e) {
+			continue // Already hit by this dash
+		}
 		if distToSegment(e.Pos, start, end) > hitRange {
 			continue
 		}
+		g.player.dashHit = append(g.player.dashHit, e)
 		e.damage(dmg)
 		if e.isDead() {
 			gained += e.Light
@@ -215,15 +226,43 @@ func (g *Game) hitEnemies(start, end pixel.Vec, dmg float64) {
 	g.player.Light = min(g.player.MaxLight, g.player.Light+gained)
 }
 
-// releaseDash executes the player's dash, only called after charging.
-func (p *Player) releaseDash(g *Game) {
-	start := p.Pos
-	p.Pos = lockInFrame(p.Pos.Add(p.Facing.Scaled(p.DashCharge)))
-	g.hitEnemies(start, p.Pos, p.DashCharge)
-	p.Accel = max(1, min(3, p.DashCharge/4))
-	s := max(p.Dir.Len(), min(1, p.DashCharge/4))
-	p.Dir = p.Facing.Scaled(s)
+// hurt damages the player while maintaining a 0.8s window of immunity.
+func (p *Player) hurt(dmg float64) {
+	if p.Immune > 0 {
+		return
+	}
+	p.damage(dmg)
+	p.Immune = 0.8
+}
 
+// dash mvoes the player along the current dash, hitting enemies in path.
+func (p *Player) dash(dt float64, g *Game) {
+	step := min(dt, p.DashTime)
+	start := p.Pos
+	p.Pos = lockInFrame(p.Pos.Add(p.DashVel.Scaled(step)))
+	g.hitEnemies(start, p.Pos, p.DashDamage)
+	p.DashTime -= step
+
+	if p.DashTime <= 0 {
+		p.Accel = max(1, min(3, p.DashDamage/3))
+		s := max(p.Dir.Len(), min(1, p.DashDamage/4))
+		p.Dir = p.Facing.Scaled(s)
+	}
+}
+
+// startDash starts a dash using the current charge.
+func (p *Player) startDash() {
+	if p.DashCharge <= 0 {
+		return
+	}
+
+	speed := max(100, p.DashCharge/0.15)
+	p.DashVel = p.Facing.Scaled(speed)
+	p.DashTime = p.DashCharge / speed
+	p.DashDamage = p.DashCharge
+	p.dashHit = nil
+
+	p.Immune = max(p.Immune, p.DashTime+min(0.5, p.DashCharge*0.05))
 	p.DashAccel = 1.0
 	p.DashCharge = 0.0
 }
@@ -231,6 +270,11 @@ func (p *Player) releaseDash(g *Game) {
 // Update advances the player by dt seconds, handling aiming, movement, dash charging and release.
 func (p *Player) Update(in Input, dt float64, g *Game) {
 	p.fadeFlash(dt)
+	p.Immune = max(0, p.Immune-dt)
+	if p.DashTime > 0 {
+		p.dash(dt, g)
+		return
+	}
 	if in.Move != pixel.ZV {
 		p.aim(in.Move, dt)
 	} else {
@@ -241,7 +285,7 @@ func (p *Player) Update(in Input, dt float64, g *Game) {
 		p.charge(dt, g)
 	}
 	if in.DashReleased {
-		p.releaseDash(g)
+		p.startDash()
 	}
 	p.Charging = in.DashHeld
 
@@ -251,8 +295,9 @@ func (p *Player) Update(in Input, dt float64, g *Game) {
 
 // Draw draws the player, calling drawDashhelper() while charging.
 func (p *Player) Draw(canvas *opengl.Canvas, colors []pixel.RGBA) {
+	//angle := math.Round(p.Facing.Angle()/(math.Pi/2)) * math.Pi / 2
 	mat := pixel.IM
-	mat = mat.Moved(p.Pos)
+	mat = pixel.IM.Scaled(pixel.ZV, spriteScale).Rotated(pixel.ZV, p.Facing.Angle()).Moved(p.Pos)
 
 	tint := colors[p.Brightness]
 	if p.Flash > 0 {

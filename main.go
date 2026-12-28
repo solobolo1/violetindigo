@@ -18,6 +18,8 @@ import (
 const windowWidth = 128
 const windowHeight = 96
 const windowScale = 8
+const sceneScale = 4
+const spriteScale = 0.5
 
 var auraDim = pixel.RGB(0.42, 0.30, 0.85)
 var auraBright = pixel.RGB(0.72, 0.58, 1.0)
@@ -103,7 +105,8 @@ func run() {
 
 	// Initialize Canvas(es)
 	canvas := opengl.NewCanvas(pixel.R(0, 0, windowWidth, windowHeight))
-	scene := opengl.NewCanvas(pixel.R(0, 0, windowWidth, windowHeight))
+	scene := opengl.NewCanvas(pixel.R(0, 0, windowWidth*sceneScale, windowHeight*sceneScale))
+	scene.SetMatrix(pixel.IM.Scaled(pixel.ZV, sceneScale))
 
 	bgpic, err := loadPicture("rsc/bgpallete.png")
 	if err != nil {
@@ -120,7 +123,7 @@ func run() {
 	Game.GenerateBackground(canvas, bgpic)
 
 	// Initialize player
-	pic, err := loadPicture("rsc/player.png")
+	pic, err := loadPicture("rsc/player2xmouth.png")
 	if err != nil {
 		panic(err)
 	}
@@ -131,11 +134,11 @@ func run() {
 	Game.player.Aura = NewAura(maxRadius, 100)
 
 	// Initialize enemy
-	pic, err = loadPicture("rsc/enemy.png")
+	pic, err = loadPicture("rsc/moth.png")
 	if err != nil {
 		panic(err)
 	}
-	testEnemy := NewEnemy(pic, pixel.V(50, 50), 1000, 1)
+	testEnemy := NewEnemy(pic, pixel.V(50, 50), 1000, chaseSwoop)
 	Game.enemies = append(Game.enemies, testEnemy)
 
 	// Game loop
@@ -161,8 +164,8 @@ func run() {
 			Game.drawBackground(canvas)
 		}
 
-		mat := pixel.IM.Moved(canvas.Bounds().Center())
-		canvas.Draw(scene, mat)
+		bgMat := pixel.IM.Moved(canvas.Bounds().Center())
+		canvas.Draw(scene, bgMat)
 
 		Game.player.Aura.Draw(scene, Game.player.Body.Pos)
 		for _, e := range Game.enemies {
@@ -170,8 +173,8 @@ func run() {
 		}
 		Game.player.Draw(scene, Game.BgColors)
 
-		mat = mat.Scaled(pixel.ZV, windowScale)
-		scene.Draw(win, mat)
+		sceneMat := pixel.IM.Scaled(pixel.ZV, windowScale/sceneScale).Moved(win.Bounds().Center())
+		scene.Draw(win, sceneMat)
 
 		win.Update()
 	}

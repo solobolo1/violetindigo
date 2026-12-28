@@ -1,6 +1,8 @@
 package main
 
 import (
+	"math"
+
 	"github.com/gopxl/pixel/v2"
 	"github.com/gopxl/pixel/v2/backends/opengl"
 )
@@ -8,6 +10,11 @@ import (
 var enemyColor = pixel.RGB(1, 0.42, 0.20)
 
 const minDist = 4
+
+const (
+	chaseStop = iota
+	chaseSwoop
+)
 
 // Enemy is something the player can damage by dashing through it.
 type Enemy struct {
@@ -36,18 +43,19 @@ func NewEnemy(pic pixel.Picture, pos pixel.Vec, l float64, chaseKind int) *Enemy
 }
 
 // chase decides the kind of movement pattern, by kind, for the enemy to chase the player.
-func (e *Enemy) chase(dt float64, dir pixel.Vec, kind int) {
+func (e *Enemy) chase(dt float64, dir pixel.Vec, kind int) pixel.Vec {
 	switch kind {
-	case 0: // Stop when at player
+	case chaseStop:
 		if dir.Len() < minDist {
 			e.slowDown(dt)
 			dir = pixel.ZV
 		} else {
 			e.aim(dir, dt)
 		}
-	case 1: // Swoop around player
+	case chaseSwoop:
 		e.aim(dir, dt)
 	}
+	return dir
 }
 
 // Update advances the enemy by dt seconds.
@@ -55,18 +63,18 @@ func (e *Enemy) Update(dt float64, player *Player) {
 	e.fadeFlash(dt)
 	dir := player.Pos.Sub(e.Pos)
 
-	e.chase(dt, dir, e.chaseKind)
+	dir = e.chase(dt, dir, e.chaseKind)
 	e.move(dir, dt)
 
 	if e.Pos.Sub(player.Pos).Len() < minDist {
-		player.damage(0.1)
+		player.hurt(0.1)
 	}
 }
 
 // Draw draws the enemy at its position on canvas.
 func (e *Enemy) Draw(canvas *opengl.Canvas) {
 	mat := pixel.IM
-	mat = mat.Moved(e.Body.Pos)
+	mat = mat.Scaled(pixel.ZV, spriteScale).Rotated(pixel.ZV, e.Facing.Angle()+math.Pi/4).Moved(e.Body.Pos)
 
 	tint := enemyColor
 	if e.Flash > 0 {
