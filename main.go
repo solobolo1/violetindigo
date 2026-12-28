@@ -135,7 +135,7 @@ func run() {
 	if err != nil {
 		panic(err)
 	}
-	testEnemy := NewEnemy(pic, pixel.V(50, 50), 1000)
+	testEnemy := NewEnemy(pic, pixel.V(50, 50), 1000, 1)
 	Game.enemies = append(Game.enemies, testEnemy)
 
 	// Game loop
@@ -149,6 +149,10 @@ func run() {
 		in := readInput(win)
 		Game.player.Update(in, dt, Game)
 
+		for _, e := range Game.enemies {
+			e.Update(dt, Game.player)
+		}
+
 		t := math.Floor(Game.player.power()*63) / 63
 		auraColor := auraDim.Scaled(1 - t).Add(auraBright.Scaled(t))
 		Game.player.Aura.Redraw(Game.player.radius(), auraColor, Game.Terrain.perlin)
@@ -161,11 +165,10 @@ func run() {
 		canvas.Draw(scene, mat)
 
 		Game.player.Aura.Draw(scene, Game.player.Body.Pos)
-		Game.player.Draw(scene, Game.BgColors)
-
 		for _, e := range Game.enemies {
 			e.Draw(scene)
 		}
+		Game.player.Draw(scene, Game.BgColors)
 
 		mat = mat.Scaled(pixel.ZV, windowScale)
 		scene.Draw(win, mat)

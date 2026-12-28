@@ -11,25 +11,6 @@ import (
 	"github.com/gopxl/pixel/v2/backends/opengl"
 )
 
-type Player struct {
-	Body // Position and movement
-
-	Sprite *pixel.Sprite // Pointer to Sprite object
-
-	Brightness int     // palette index for the player's color, set from Health
-	Health     float64 // Remaining health, 0-1
-
-	Aura     *Aura   // Pointer to Aura struct
-	MaxLight float64 // How much total light the player can hold.
-	Light    float64 // How much light the player currently has.
-
-	DashMax    float64 // Maximum dash distance
-	DashAccel  float64 // How fast DashCharge grows, increases while charging
-	DashCharge float64 // Dash distance so far in map cells
-
-	Charging bool // Whether space is held
-}
-
 const turnSpeed = 4.0
 const rBase = 5
 const drainRangeOffset = 10
@@ -37,6 +18,26 @@ const maxRadius = rBase + 50
 const lightPerHP = 8000
 const minHealth = 0.1
 const hitRange = 4
+
+var hurtColor = pixel.RGB(1, 0.25, 0.25)
+
+type Player struct {
+	Body // Position and movement
+	Life // Health and flash
+
+	Sprite *pixel.Sprite // Pointer to Sprite object
+
+	Brightness int     // palette index for the player's color, set from Health
+	Aura       *Aura   // Pointer to Aura struct
+	MaxLight   float64 // How much total light the player can hold.
+	Light      float64 // How much light the player currently has.
+
+	DashMax    float64 // Maximum dash distance
+	DashAccel  float64 // How fast DashCharge grows, increases while charging
+	DashCharge float64 // Dash distance so far in map cells
+
+	Charging bool // Whether space is held
+}
 
 // NewPlayer initializes a Player struct.
 func NewPlayer(pic pixel.Picture) *Player {
@@ -229,6 +230,7 @@ func (p *Player) releaseDash(g *Game) {
 
 // Update advances the player by dt seconds, handling aiming, movement, dash charging and release.
 func (p *Player) Update(in Input, dt float64, g *Game) {
+	p.fadeFlash(dt)
 	if in.Move != pixel.ZV {
 		p.aim(in.Move, dt)
 	} else {
@@ -251,9 +253,15 @@ func (p *Player) Update(in Input, dt float64, g *Game) {
 func (p *Player) Draw(canvas *opengl.Canvas, colors []pixel.RGBA) {
 	mat := pixel.IM
 	mat = mat.Moved(p.Pos)
+
+	tint := colors[p.Brightness]
+	if p.Flash > 0 {
+		tint = hurtColor
+	}
+
 	if p.Charging {
 		p.drawDashHelper(canvas)
 	}
 
-	p.Sprite.DrawColorMask(canvas, mat, colors[p.Brightness])
+	p.Sprite.DrawColorMask(canvas, mat, tint)
 }

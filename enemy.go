@@ -7,37 +7,60 @@ import (
 
 var enemyColor = pixel.RGB(1, 0.42, 0.20)
 
+const minDist = 4
+
 // Enemy is something the player can damage by dashing through it.
 type Enemy struct {
-	Body                 // Movement and position
-	Sprite *pixel.Sprite // Pointer to Sprite struct.
-	Health float64       // Remaining health in map cells.
-	Light  float64       // How much light the enemy gives the player on death.
+	Body                    // Movement and position
+	Life                    // Health and flash
+	Sprite    *pixel.Sprite // Pointer to Sprite struct
+	Light     float64       // How much light the enemy gives the player on death
+	chaseKind int           // How the enemy chases the player
 }
 
 // NewEnemy initializes a new Enemy struct.
-func NewEnemy(pic pixel.Picture, pos pixel.Vec, l float64) *Enemy {
+func NewEnemy(pic pixel.Picture, pos pixel.Vec, l float64, chaseKind int) *Enemy {
 	enemy := Enemy{
 		Body: Body{
 			Pos:    pos,
-			Speed:  25,
+			Speed:  22,
 			Accel:  1,
 			Facing: pixel.V(1, 0),
 		},
-		Sprite: pixel.NewSprite(pic, pic.Bounds()),
-		Health: 10,
-		Light:  l,
+		Sprite:    pixel.NewSprite(pic, pic.Bounds()),
+		Health:    100,
+		Light:     l,
+		chaseKind: chaseKind,
 	}
 	return &enemy
 }
 
-func (e *Enemy) damage(dmg float64) {
-	e.Health -= dmg
+// chase decides the kind of movement pattern, by kind, for the enemy to chase the player.
+func (e *Enemy) chase(dt float64, dir pixel.Vec, kind int) {
+	switch kind {
+	case 0: // Stop when at player
+		if dir.Len() < minDist {
+			e.slowDown(dt)
+			dir = pixel.ZV
+		} else {
+			e.aim(dir, dt)
+		}
+	case 1: // Swoop around player
+		e.aim(dir, dt)
+	}
 }
 
-// isDead reports whether the enemy has no health left.
-func (e *Enemy) isDead() bool {
-	return e.Health <= 0
+// Update advances the enemy by dt seconds.
+func (e *Enemy) Update(dt float64, player *Player) {
+	e.fadeFlash(dt)
+	dir := player.Pos.Sub(e.Pos)
+
+	e.chase(dt, dir, e.chaseKind)
+	e.move(dir, dt)
+
+	if e.Pos.Sub(player.Pos).Len() < minDist {
+		player.damage(0.1)
+	}
 }
 
 // Draw draws the enemy at its position on canvas.
@@ -45,5 +68,10 @@ func (e *Enemy) Draw(canvas *opengl.Canvas) {
 	mat := pixel.IM
 	mat = mat.Moved(e.Body.Pos)
 
-	e.Sprite.DrawColorMask(canvas, mat, enemyColor)
+	tint := enemyColor
+	if e.Flash > 0 {
+		tint = pixel.RGB(1, 1, 1)
+	}
+
+	e.Sprite.DrawColorMask(canvas, mat, tint)
 }
