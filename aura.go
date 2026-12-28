@@ -50,8 +50,13 @@ func (a *Aura) Redraw(radius float64, color pixel.RGBA, noise *perlin.Perlin) {
 			n := noise.Noise2D(d.X*bumps+100, d.Y*bumps+a.offset)
 
 			edge := radius * (1 + wobble*n)
-			if p.Len() <= edge {
-				a.pixels[i], a.pixels[i+1], a.pixels[i+2], a.pixels[i+3] = uint8(color.R*255), uint8(color.G*255), uint8(color.B*255), 255
+			if l := p.Len(); l <= edge {
+				alpha := 0.6 * (1 - 0.75*l/edge)
+				if l > edge-1.2 {
+					alpha = 0.8
+				}
+				c := color.Scaled(alpha)
+				a.pixels[i], a.pixels[i+1], a.pixels[i+2], a.pixels[i+3] = uint8(c.R*255), uint8(c.G*255), uint8(c.B*255), uint8(c.A*255)
 			} else {
 				a.pixels[i], a.pixels[i+1], a.pixels[i+2], a.pixels[i+3] = 0, 0, 0, 0
 			}

@@ -2,6 +2,7 @@ package main
 
 import (
 	"image"
+	"math"
 	"math/rand/v2"
 	"os"
 	"time"
@@ -17,6 +18,9 @@ import (
 const windowWidth = 128
 const windowHeight = 96
 const windowScale = 8
+
+var auraDim = pixel.RGB(0.42, 0.30, 0.85)
+var auraBright = pixel.RGB(0.72, 0.58, 1.0)
 
 // Game holds all essential gameplay data
 type Game struct {
@@ -121,20 +125,27 @@ func run() {
 
 		dt := min(time.Since(last).Seconds(), 0.05)
 		last = time.Now()
+
 		in := readInput(win)
 		Game.player.Update(in, dt, Game)
-		auraColor := Game.BgColors[int(Game.player.power()*63)]
+
+		t := math.Floor(Game.player.power()*63) / 63
+		auraColor := auraDim.Scaled(1 - t).Add(auraBright.Scaled(t))
 		Game.player.Aura.Redraw(Game.player.radius(), auraColor, Game.Terrain.perlin)
 
 		if in.DashHeld {
 			Game.drawBackground(canvas)
 		}
+
 		mat := pixel.IM.Moved(canvas.Bounds().Center())
 		canvas.Draw(scene, mat)
+
 		Game.player.Aura.Draw(scene, Game.player.Pos)
 		Game.player.Draw(scene, Game.BgColors)
+
 		mat = mat.Scaled(pixel.ZV, windowScale)
 		scene.Draw(win, mat)
+
 		win.Update()
 	}
 }

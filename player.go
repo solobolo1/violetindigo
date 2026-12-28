@@ -43,7 +43,7 @@ const minHealth = 0.1
 
 // radius returns the player's base radius in map cells from 5 to 55.
 func (player *Player) radius() float64 {
-	return math.Floor(rBase + player.power()*50)
+	return math.Floor(player.power() * 55)
 }
 
 // power returns how full the player's light is from 0 to 1.
@@ -59,11 +59,11 @@ func NewPlayer(pic pixel.Picture) *Player {
 		Speed:      25,
 		Accel:      1,
 		MaxLight:   20000,
-		Light:      200,
+		Light:      2000,
 		Facing:     pixel.V(1, 0),
 		DashAccel:  1.0,
-		Brightness: 0,
 		Health:     1.0,
+		Brightness: 63,
 	}
 	return Player
 }
@@ -87,7 +87,7 @@ func lockInFrame(vec pixel.Vec) pixel.Vec {
 
 // representHealth sets Brightness to the palette index matching Health.
 func (player *Player) representHealth() {
-	player.Brightness = int(player.Health * 63)
+	player.Brightness = 35 + int(player.Health*21)
 }
 
 // drawDashHelper draws a faded player sprite where the dash would land.
@@ -273,5 +273,6 @@ func (player *Player) Draw(canvas *opengl.Canvas, colors []pixel.RGBA) {
 	if player.Charging {
 		player.drawDashHelper(canvas)
 	}
+
 	player.Sprite.DrawColorMask(canvas, mat, colors[player.Brightness])
 }
