@@ -47,9 +47,9 @@ type Input struct {
 	DashReleased bool
 }
 
-// initializeGame returns a new Game with randomly seeded terrain.
-func initializeGame() *Game {
-	Game := Game{
+// NewGame returns a new Game with randomly seeded terrain.
+func NewGame() *Game {
+	game := Game{
 		Terrain: Terrain{
 			seed:  rand.Int64(),
 			alpha: 2, // How quickly finer noise layers fade
@@ -58,8 +58,8 @@ func initializeGame() *Game {
 		},
 		pixels: make([]uint8, windowWidth*windowHeight*4),
 	}
-	Game.Terrain.perlin = perlin.NewPerlin(Game.Terrain.alpha, Game.Terrain.beta, Game.Terrain.n, Game.Terrain.seed)
-	return &Game
+	game.Terrain.perlin = perlin.NewPerlin(game.Terrain.alpha, game.Terrain.beta, game.Terrain.n, game.Terrain.seed)
+	return &game
 }
 
 // loadPicture loads the image at path.
@@ -101,7 +101,7 @@ func run() {
 	canvas.SetSmooth(false)
 	scene.SetSmooth(false)
 
-	Game := initializeGame()
+	Game := NewGame()
 
 	// Generate background
 
@@ -140,7 +140,7 @@ func run() {
 		mat := pixel.IM.Moved(canvas.Bounds().Center())
 		canvas.Draw(scene, mat)
 
-		Game.player.Aura.Draw(scene, Game.player.Pos)
+		Game.player.Aura.Draw(scene, Game.player.Body.Pos)
 		Game.player.Draw(scene, Game.BgColors)
 
 		mat = mat.Scaled(pixel.ZV, windowScale)
