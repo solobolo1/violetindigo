@@ -16,7 +16,7 @@ const wobble = 0.4
 const bumps = 1.5
 const lightPerCell = 200
 
-// MapRanges maps a value in a given range to another range.
+// MapRanges maps x from [-1, 1] to [lb, ub]
 func MapRanges(x float64, ub float64, lb float64) float64 {
 	return (x-(-1))*(ub-lb)/(1-(-1)) + lb
 }

@@ -25,7 +25,7 @@ type Player struct {
 	Light    float64 // How much light the player currently has.
 
 	Speed float64 // Base speed, in map cells per second
-	Accel float64 // Speed multiplier, between 1-1.5, also chagned by Dash length.
+	Accel float64 // Speed multiplier, ~0.2 while charging, up to 3 after a dash
 
 	DashMax    float64 // Maximum dash distance
 	DashAccel  float64 // How fast DashCharge grows, increases while charging
@@ -66,7 +66,7 @@ func NewPlayer(pic pixel.Picture) *Player {
 	return Player
 }
 
-// lockInFrame locks the player within the window frame.
+// lockInFrame returns vec clamped to the bounds of the map.
 func lockInFrame(vec pixel.Vec) pixel.Vec {
 	if vec.X > windowWidth {
 		vec.X = windowWidth
@@ -88,7 +88,7 @@ func (player *Player) representHealth() {
 	player.Brightness = int(player.Health * 63)
 }
 
-// drawDashHelper draws an opaque player sprite where the dash would land.
+// drawDashHelper draws a faded player sprite where the dash would land.
 func (player *Player) drawDashHelper(canvas *opengl.Canvas) {
 	nm := lockInFrame(player.Pos.Add(player.Facing.Scaled(player.DashCharge)))
 	mat := pixel.IM.Moved(nm)
@@ -96,14 +96,12 @@ func (player *Player) drawDashHelper(canvas *opengl.Canvas) {
 	player.Sprite.DrawColorMask(canvas, mat, pixel.Alpha(0.4))
 }
 
-// drainLightFromBG drains 'want' amount of light from the background of a given range around the player and returns how much it got.
-func (g *Game) drainLightFromBG(want float64) float64 {
-	drainRange := int(g.player.radius()) + drainRangeOffset
-
+// drainLightFromBG takes up to 'want' amount of light from the cells within drainRange of pos and returns how much it got.
+func (g *Game) drainLightFromBG(pos pixel.Vec, drainRange int, want float64) float64 {
 	totalLight := 0.0
 	var cells []*float64
 
-	px, py := int(g.player.Pos.X), int(g.player.Pos.Y)
+	px, py := int(pos.X), int(pos.Y)
 
 	for x := max(0, px-drainRange); x <= min(windowWidth-1, px+drainRange); x++ {
 		for y := max(0, py-drainRange); y <= min(windowHeight-1, py+drainRange); y++ {
@@ -161,75 +159,103 @@ func readInput(win *opengl.Window) Input {
 	return i
 }
 
-// Update advances the player by dt seconds, handling aiming, movement, dash charging and release, calling lockInFrame().
-func (player *Player) Update(in Input, dt float64, g *Game) {
-	if in.Move != pixel.ZV {
-		diff := math.Remainder(in.Move.Angle()-player.Facing.Angle(), 2*math.Pi)
-		step := turnSpeed * dt
-		player.Facing = player.Facing.Rotated(max(-step, min(step, diff)))
-	}
+// aim turns the player towards the given direction dir.
+func (player *Player) aim(dir pixel.Vec, dt float64) {
+	diff := math.Remainder(dir.Angle()-player.Facing.Angle(), 2*math.Pi)
+	step := turnSpeed * dt
+	player.Facing = player.Facing.Rotated(max(-step, min(step, diff)))
+}
 
-	if in.Move == pixel.ZV {
-		player.Dir = player.Dir.Scaled(math.Pow(0.7, dt*60))
-		if player.Dir.Len() < 0.01 {
-			player.Dir = pixel.ZV
-		}
-		player.Accel = max(1, player.Accel)
+// slowDown fades the player's movement to a stop and brings Accel back to atleast 1.
+func (player *Player) slowDown(dt float64) {
+	player.Dir = player.Dir.Scaled(math.Pow(0.7, dt*60))
+	if player.Dir.Len() < 0.01 {
+		player.Dir = pixel.ZV
 	}
+	player.Accel = max(1, player.Accel)
+}
 
-	if in.DashHeld && !player.Charging {
+// charge charges the player's dash, slowing the player down and draining light.
+func (player *Player) charge(dt float64, g *Game) {
+	if !player.Charging {
 		player.DashMax = player.radius() + 5
 	}
 
-	if in.DashHeld {
-		if player.Accel > 0.2 {
-			player.Accel -= 0.6 * dt
-		}
-
-		if player.DashCharge < player.DashMax {
-			want := player.DashAccel * 0.1 * dt * lightPerCell
-			got := g.drainLightFromBG(want)
-			if got < want { // Not enough light in background, so take the rest from aura
-				fromAura := min(want-got, player.Light)
-				player.Light -= fromAura
-				got += fromAura
-
-			}
-			player.DashCharge += got / lightPerCell
-			if got > 0 {
-				player.DashAccel += 60 * dt
-			}
-		}
+	if player.Accel > 0.2 {
+		player.Accel -= 0.6 * dt
 	}
 
-	if in.DashReleased {
-		player.Pos = player.Pos.Add(player.Facing.Scaled(player.DashCharge))
-		player.Accel = max(1, min(3, player.DashCharge/4))
-		s := max(player.Dir.Len(), min(1, player.DashCharge/4))
-		player.Dir = player.Facing.Scaled(s)
+	if player.DashCharge < player.DashMax {
+		want := player.DashAccel * 0.1 * dt * lightPerCell
+		got := player.gatherLight(want, g)
+		player.DashCharge += got / lightPerCell
+		if got > 0 {
+			player.DashAccel += 60 * dt
+		}
+	}
+}
 
-		player.DashAccel = 1.0
-		player.DashCharge = 0.0
+// gatherLight takes up to want light from the ground, then the aura, and returns how much it got.
+func (player *Player) gatherLight(want float64, g *Game) float64 {
+	got := g.drainLightFromBG(player.Pos, int(player.radius())+drainRangeOffset, want)
+	if got < want { // Not enough light in background, so take the rest from aura
+		fromAura := min(want-got, player.Light)
+		player.Light -= fromAura
+		got += fromAura
+
 	}
 
-	player.Charging = in.DashHeld
+	return got
+}
 
+// releaseDash executes the player's dash, only called after charging.
+func (player *Player) releaseDash() {
+	player.Pos = player.Pos.Add(player.Facing.Scaled(player.DashCharge))
+	player.Accel = max(1, min(3, player.DashCharge/4))
+	s := max(player.Dir.Len(), min(1, player.DashCharge/4))
+	player.Dir = player.Facing.Scaled(s)
+
+	player.DashAccel = 1.0
+	player.DashCharge = 0.0
+}
+
+// move moves the player in a given direction, locking them in the frame.
+func (player *Player) move(dir pixel.Vec, dt float64) {
 	if player.Accel <= 1.5 {
 		player.Accel += 0.06 * dt
 	}
 	if player.Accel > 1.5 {
 		player.Accel -= 0.3 * dt
 	}
-	if in.Move != pixel.ZV {
-		player.Dir = player.Dir.Add(in.Move.Unit().Scaled(3 * dt))
+	if dir != pixel.ZV {
+		player.Dir = player.Dir.Add(dir.Unit().Scaled(3 * dt))
 	}
 	if player.Dir.Len() > 1 {
 		player.Dir = player.Dir.Unit()
 	}
 
 	player.Pos = player.Pos.Add(player.Dir.Scaled(player.Accel * player.Speed * dt))
-	player.representHealth()
 	player.Pos = lockInFrame(player.Pos)
+}
+
+// Update advances the player by dt seconds, handling aiming, movement, dash charging and release.
+func (player *Player) Update(in Input, dt float64, g *Game) {
+	if in.Move != pixel.ZV {
+		player.aim(in.Move, dt)
+	} else {
+		player.slowDown(dt)
+	}
+
+	if in.DashHeld {
+		player.charge(dt, g)
+	}
+	if in.DashReleased {
+		player.releaseDash()
+	}
+	player.Charging = in.DashHeld
+
+	player.move(in.Move, dt)
+	player.representHealth()
 }
 
 // Draw draws the player, calling drawDashhelper() while charging.

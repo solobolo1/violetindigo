@@ -20,12 +20,11 @@ const windowScale = 8
 
 // Game holds all essential gameplay data
 type Game struct {
-	BG        [windowWidth][windowHeight]float64 // Palette index of each map cell, 0-63.
-	Terrain   Terrain                            // Terrain generation data
-	BgColors  []pixel.RGBA                       // Array of colors in bgpallete.png
-	BgSprites []*pixel.Sprite                    // Array of Sprites from bgpallate.png
-	pixels    []uint8                            // RGBA bytes for background
-	player    *Player                            // Player struct
+	BG       [windowWidth][windowHeight]float64 // Palette index of each map cell, 0-63.
+	Terrain  Terrain                            // Terrain generation data
+	BgColors []pixel.RGBA                       // Array of colors in bgpallete.png
+	pixels   []uint8                            // RGBA bytes for background
+	player   *Player                            // Player struct
 }
 
 // Terrain holds all essential terrain data
@@ -37,14 +36,14 @@ type Terrain struct {
 	n      int32
 }
 
-// Input holds data describing the player's active move state
+// Input holds what the user is asking for at this frame.
 type Input struct {
 	Move         pixel.Vec
 	DashHeld     bool
 	DashReleased bool
 }
 
-// Initializes Game and Terrain structs
+// initializeGame returns a new Game with randomly seeded terrain.
 func initializeGame() *Game {
 	Game := Game{
 		Terrain: Terrain{
@@ -59,7 +58,7 @@ func initializeGame() *Game {
 	return &Game
 }
 
-// Loads an image as a pixel.Picture
+// loadPicture loads the image at path.
 func loadPicture(path string) (pixel.Picture, error) {
 	file, err := os.Open(path)
 	if err != nil {
