@@ -17,7 +17,7 @@ type Player struct {
 
 	Sprite *pixel.Sprite // Pointer to Sprite object
 
-	Brightness int     // Pallette index for the player's color, set from Health
+	Brightness int     // palette index for the player's color, set from Health
 	Health     float64 // Remaining health, 0-1
 
 	Aura     *Aura   // Pointer to Aura struct
@@ -38,6 +38,8 @@ const turnSpeed = 4.0
 const rBase = 5
 const drainRangeOffset = 10
 const maxRadius = rBase + 50
+const lightPerHP = 8000
+const minHealth = 0.1
 
 // radius returns the player's base radius in map cells from 5 to 55.
 func (player *Player) radius() float64 {
@@ -195,14 +197,20 @@ func (player *Player) charge(dt float64, g *Game) {
 	}
 }
 
-// gatherLight takes up to want light from the ground, then the aura, and returns how much it got.
+// gatherLight takes up to want light from the ground, then the aura, then the player's health and returns how much it got.
 func (player *Player) gatherLight(want float64, g *Game) float64 {
 	got := g.drainLightFromBG(player.Pos, int(player.radius())+drainRangeOffset, want)
 	if got < want { // Not enough light in background, so take the rest from aura
 		fromAura := min(want-got, player.Light)
 		player.Light -= fromAura
 		got += fromAura
+		if got < want { // Not enough light in aura, so take from player
+			available := max(0, player.Health-minHealth) * lightPerHP
+			fromHealth := min(want-got, available)
+			player.Health -= fromHealth / lightPerHP
+			got += fromHealth
 
+		}
 	}
 
 	return got
