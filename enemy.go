@@ -9,11 +9,11 @@ import (
 
 var enemyColor = pixel.RGB(1, 0.42, 0.20)
 
-const minDist = 4
+const minDist = 4 // How close an enemy must be to hurt the player
 
 const (
-	chaseStop = iota
-	chaseSwoop
+	chaseStop  = iota // Stops when it reaches the player
+	chaseSwoop        // Swoops back and forth past the player
 )
 
 // Enemy is something the player can damage by dashing through it.
@@ -23,6 +23,7 @@ type Enemy struct {
 	Sprite    *pixel.Sprite // Pointer to Sprite struct
 	Light     float64       // How much light the enemy gives the player on death
 	chaseKind int           // How the enemy chases the player
+	Damage    float64       // How much damage the enemy does to the player
 }
 
 // NewEnemy initializes a new Enemy struct.
@@ -38,6 +39,7 @@ func NewEnemy(pic pixel.Picture, pos pixel.Vec, l float64, chaseKind int) *Enemy
 		Health:    100,
 		Light:     l,
 		chaseKind: chaseKind,
+		Damage:    0.1,
 	}
 	return &enemy
 }
@@ -59,15 +61,15 @@ func (e *Enemy) chase(dt float64, dir pixel.Vec, kind int) pixel.Vec {
 }
 
 // Update advances the enemy by dt seconds.
-func (e *Enemy) Update(dt float64, player *Player) {
+func (e *Enemy) Update(dt float64, g *Game) {
 	e.fadeFlash(dt)
-	dir := player.Pos.Sub(e.Pos)
+	dir := g.player.Pos.Sub(e.Pos)
 
 	dir = e.chase(dt, dir, e.chaseKind)
 	e.move(dir, dt)
 
-	if e.Pos.Sub(player.Pos).Len() < minDist {
-		player.hurt(0.1)
+	if e.Pos.Sub(g.player.Pos).Len() < minDist && g.player.hurt(e.Damage) {
+		g.popups = append(g.popups, NewPopup(g.player.Pos.Add(pixel.V(0, 4)), wholeNumber(e.Damage*100), playerHitPopup))
 	}
 }
 

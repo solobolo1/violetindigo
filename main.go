@@ -1,10 +1,12 @@
 package main
 
 import (
+	"fmt"
 	"image"
 	"math"
 	"math/rand/v2"
 	"os"
+	"slices"
 	"time"
 
 	"image/color"
@@ -32,15 +34,16 @@ type Game struct {
 	pixels   []uint8                            // RGBA bytes for background
 	player   *Player                            // Player struct
 	enemies  []*Enemy                           // Array of enemies
+	popups   []*Popup                           // Array of popups
 }
 
 // Terrain holds all essential terrain data
 type Terrain struct {
 	perlin *perlin.Perlin
-	seed   int64 // Random seed
-	alpha  float64
-	beta   float64
-	n      int32
+	seed   int64   // Random seed
+	alpha  float64 // How quickly finer noise layers fade
+	beta   float64 // How much finer each layer gets
+	n      int32   // Number of layers
 }
 
 // Input holds what the user is asking for at this frame.
@@ -55,9 +58,9 @@ func NewGame() *Game {
 	game := Game{
 		Terrain: Terrain{
 			seed:  rand.Int64(),
-			alpha: 2, // How quickly finer noise layers fade
-			beta:  2, // How much finer each layer gets
-			n:     3, // Number of layers
+			alpha: 2,
+			beta:  2,
+			n:     3,
 		},
 		pixels: make([]uint8, windowWidth*windowHeight*4),
 	}
@@ -90,6 +93,12 @@ func distToSegment(p, a, b pixel.Vec) float64 {
 	return p.Sub(a.Add(ab.Scaled(t))).Len()
 }
 
+// wholeNumber returns float64 x as a whole number string.
+func wholeNumber(x float64) string {
+	return fmt.Sprintf("%.0f", x)
+}
+
+// run opens the window, sets up the game and runs the main loop.
 func run() {
 	//	Initialize window
 	cfg := opengl.WindowConfig{
@@ -153,8 +162,13 @@ func run() {
 		Game.player.Update(in, dt, Game)
 
 		for _, e := range Game.enemies {
-			e.Update(dt, Game.player)
+			e.Update(dt, Game)
 		}
+
+		for _, p := range Game.popups {
+			p.Update(dt)
+		}
+		Game.popups = slices.DeleteFunc(Game.popups, func(p *Popup) bool { return p.Time <= 0 })
 
 		t := math.Floor(Game.player.power()*63) / 63
 		auraColor := auraDim.Scaled(1 - t).Add(auraBright.Scaled(t))
@@ -172,6 +186,10 @@ func run() {
 			e.Draw(scene)
 		}
 		Game.player.Draw(scene, Game.BgColors)
+
+		for _, p := range Game.popups {
+			p.Draw(scene)
+		}
 
 		sceneMat := pixel.IM.Scaled(pixel.ZV, windowScale/sceneScale).Moved(win.Bounds().Center())
 		scene.Draw(win, sceneMat)

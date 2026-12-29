@@ -13,14 +13,18 @@ import (
 
 const turnSpeed = 4.0
 const rBase = 5
-const drainRangeOffset = 10
+const drainRangeOffset = 10 // How far past the aura light is drained, in map cells
 const maxRadius = rBase + 50
-const lightPerHP = 8000
-const minHealth = 0.1
-const hitRange = 4
+const lightPerHP = 8000 // Light gained by burning a full health bar
+const minHealth = 0.1   // Charging can't take health below this
+const hitRange = 4      // How close a dash must pass to hit, in map cells
+
+const dashBoost = 4
 
 var hurtColor = pixel.RGB(1, 0.25, 0.25)
 
+// Player is the character the user controls. Light is their main
+// resource: it sets the size and color of their aura and powers the dash.
 type Player struct {
 	Body // Position and movement
 	Life // Health and flash
@@ -37,10 +41,10 @@ type Player struct {
 	DashCharge float64 // Dash distance so far in map cells
 	Immune     float64 // Seconds left during which the player can't be hurt
 
-	DashVel    pixel.Vec // * Direction and speed of current dash
-	DashTime   float64   // * Seconds left in the dash
-	DashDamage float64   // * Damage the current dash deals
-	dashHit    []*Enemy  // * Enemies already hit by this dash
+	DashVel    pixel.Vec // Direction and speed of current dash
+	DashTime   float64   // Seconds left in the dash
+	DashDamage float64   // Damage the current dash deals
+	dashHit    []*Enemy  // Enemies already hit by this dash
 
 	Charging bool // Whether space is held
 }
@@ -64,7 +68,7 @@ func NewPlayer(pic pixel.Picture) *Player {
 	return &player
 }
 
-// radius returns the player's base radius in map cells from 5 to 55.
+// radius returns the player's base radius in map cells from 0 to 55.
 func (p *Player) radius() float64 {
 	return math.Floor(p.power() * 55)
 }
@@ -206,7 +210,7 @@ func (p *Player) gatherLight(want float64, g *Game) float64 {
 	return got
 }
 
-// hitEnemies checks to see if the player has dashed through any enemies, damaging them. If this dash killed the enemy, the enemy is removed from enemies, and their light value is added to the player's.
+// hitEnemies damages every enemy near the line from start to end, then removes defeated ones, adding their light to the player.
 func (g *Game) hitEnemies(start, end pixel.Vec, dmg float64) {
 	gained := 0.0
 	for _, e := range g.enemies {
@@ -217,25 +221,30 @@ func (g *Game) hitEnemies(start, end pixel.Vec, dmg float64) {
 			continue
 		}
 		g.player.dashHit = append(g.player.dashHit, e)
+		if dmg > 0.5 {
+			g.popups = append(g.popups, NewPopup(e.Pos.Add(pixel.V(0, 4)), wholeNumber(dmg), enemyHitPopup))
+		}
 		e.damage(dmg)
 		if e.isDead() {
 			gained += e.Light
+			g.popups = append(g.popups, NewPopup(e.Pos.Add(pixel.V(0, 8)), wholeNumber(e.Light), rewardPopup))
 		}
 	}
 	g.enemies = slices.DeleteFunc(g.enemies, func(e *Enemy) bool { return e.isDead() })
 	g.player.Light = min(g.player.MaxLight, g.player.Light+gained)
 }
 
-// hurt damages the player while maintaining a 0.8s window of immunity.
-func (p *Player) hurt(dmg float64) {
+// hurt damages the player while maintaining a 0.8s window of immunity and reports whether the hit landed.
+func (p *Player) hurt(dmg float64) bool {
 	if p.Immune > 0 {
-		return
+		return false
 	}
 	p.damage(dmg)
 	p.Immune = 0.8
+	return true
 }
 
-// dash mvoes the player along the current dash, hitting enemies in path.
+// dash moves the player along the current dash, hitting enemies in path.
 func (p *Player) dash(dt float64, g *Game) {
 	step := min(dt, p.DashTime)
 	start := p.Pos
@@ -244,7 +253,7 @@ func (p *Player) dash(dt float64, g *Game) {
 	p.DashTime -= step
 
 	if p.DashTime <= 0 {
-		p.Accel = max(1, min(3, p.DashDamage/3))
+		p.Accel = max(1, min(3, p.DashDamage/dashBoost))
 		s := max(p.Dir.Len(), min(1, p.DashDamage/4))
 		p.Dir = p.Facing.Scaled(s)
 	}
@@ -295,9 +304,7 @@ func (p *Player) Update(in Input, dt float64, g *Game) {
 
 // Draw draws the player, calling drawDashhelper() while charging.
 func (p *Player) Draw(canvas *opengl.Canvas, colors []pixel.RGBA) {
-	//angle := math.Round(p.Facing.Angle()/(math.Pi/2)) * math.Pi / 2
-	mat := pixel.IM
-	mat = pixel.IM.Scaled(pixel.ZV, spriteScale).Rotated(pixel.ZV, p.Facing.Angle()).Moved(p.Pos)
+	mat := pixel.IM.Scaled(pixel.ZV, spriteScale).Rotated(pixel.ZV, p.Facing.Angle()).Moved(p.Pos)
 
 	tint := colors[p.Brightness]
 	if p.Flash > 0 {
