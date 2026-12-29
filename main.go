@@ -32,14 +32,16 @@ var auraBright = pixel.RGB(0.72, 0.58, 1.0)
 
 // Game holds all essential gameplay data
 type Game struct {
-	BG       [worldWidth][worldHeight]float64 // Palette index of each map cell, 0-63.
-	Terrain  Terrain                          // Terrain generation data
-	BgColors []pixel.RGBA                     // Array of colors in bgpallete.png
-	pixels   []uint8                          // RGBA bytes for background
-	player   *Player                          // Player struct
-	enemies  []*Enemy                         // Array of enemies
-	popups   []*Popup                         // Array of popups
-	cam      *Camera                          // Pointer to Camera
+	BG        [worldWidth][worldHeight]float64 // Palette index of each map cell, 0-63.
+	Terrain   Terrain                          // Terrain generation data
+	BgColors  []pixel.RGBA                     // Array of colors in bgpallete.png
+	pixels    []uint8                          // RGBA bytes for background
+	player    *Player                          // Player struct
+	enemies   []*Enemy                         // Array of enemies
+	popups    []*Popup                         // Array of popups
+	cam       *Camera                          // Pointer to Camera
+	bgChanged bool                             // True if the background has been updated
+	shots     []*Shot                          // Array of shots (projectiles)
 }
 
 // Terrain holds all essential terrain data
@@ -166,11 +168,11 @@ func run() {
 	Game.player.Aura = NewAura(maxRadius, 100)
 
 	// Initialize enemy
-	pic, err = loadPicture("rsc/moth.png")
+	pic, err = loadPicture("rsc/eye.png")
 	if err != nil {
 		panic(err)
 	}
-	testEnemy := NewEnemy(pic, pixel.V(50, 50), 1000, chaseSwoop)
+	testEnemy := NewEnemy(pic, pixel.V(50, 50), eye)
 	Game.enemies = append(Game.enemies, testEnemy)
 
 	// Game loop
@@ -189,17 +191,26 @@ func run() {
 			e.Update(dt, Game)
 		}
 
+		for _, s := range Game.shots {
+			s.Update(dt, Game)
+		}
+		Game.shots = slices.DeleteFunc(Game.shots, func(s *Shot) bool {
+			return s.Time <= 0
+		})
+
 		for _, p := range Game.popups {
 			p.Update(dt)
 		}
+
 		Game.popups = slices.DeleteFunc(Game.popups, func(p *Popup) bool { return p.Time <= 0 })
 
 		t := math.Floor(Game.player.power()*63) / 63
 		auraColor := auraDim.Scaled(1 - t).Add(auraBright.Scaled(t))
 		Game.player.Aura.Redraw(Game.player.radius(), auraColor, Game.Terrain.perlin)
 
-		if in.DashHeld {
+		if Game.bgChanged {
 			Game.drawBackground(canvas)
+			Game.bgChanged = false
 		}
 
 		// Point the scene at the camera
@@ -213,6 +224,11 @@ func run() {
 		for _, e := range Game.enemies {
 			e.Draw(scene)
 		}
+
+		for _, s := range Game.shots {
+			s.Draw(scene)
+		}
+
 		Game.player.Draw(scene, Game.BgColors)
 
 		for _, p := range Game.popups {

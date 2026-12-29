@@ -23,18 +23,18 @@ const dashBoost = 4 // Cells of dash per 1x of speed (higher is weaker)
 
 var hurtColor = pixel.RGB(1, 0.25, 0.25)
 
-// Player is the character the user controls. Light is their main
-// resource: it sets the size and color of their aura and powers the dash.
+// Player is the character the user controls. Light sets the size and color of their aura and how far they can dash.
 type Player struct {
 	Body // Position and movement
 	Life // Health and flash
 
 	Sprite *pixel.Sprite // Pointer to Sprite object
 
-	Brightness int     // palette index for the player's color, set from Health
-	Aura       *Aura   // Pointer to Aura struct
-	MaxLight   float64 // How much total light the player can hold.
-	Light      float64 // How much light the player currently has.
+	Brightness  int     // palette index for the player's color, set from Health
+	Aura        *Aura   // Pointer to Aura struct
+	MaxLight    float64 // How much total light the player can hold.
+	Light       float64 // How much light the player currently has.
+	absorbShare float64 // How much light the player absorbs from killing an enemy.
 
 	DashMax    float64 // Maximum dash distance
 	DashAccel  float64 // How fast DashCharge grows, increases while charging
@@ -59,11 +59,12 @@ func NewPlayer(pic pixel.Picture) *Player {
 			Accel:  1,
 			Facing: pixel.V(1, 0),
 		},
-		MaxLight:   20000,
-		Light:      2000,
-		DashAccel:  1.0,
-		Health:     1.0,
-		Brightness: 63,
+		MaxLight:    20000,
+		Light:       2000,
+		DashAccel:   1.0,
+		Health:      1.0,
+		Brightness:  63,
+		absorbShare: 0.05,
 	}
 	return &player
 }
@@ -106,38 +107,6 @@ func (p *Player) drawDashHelper(canvas *opengl.Canvas) {
 	mat := pixel.IM.Scaled(pixel.ZV, spriteScale).Rotated(pixel.ZV, p.Facing.Angle()).Moved(nm)
 
 	p.Sprite.DrawColorMask(canvas, mat, pixel.Alpha(0.4))
-}
-
-// drainLightFromBG takes up to 'want' amount of light from the cells within drainRange of pos and returns how much it got.
-func (g *Game) drainLightFromBG(pos pixel.Vec, drainRange int, want float64) float64 {
-	totalLight := 0.0
-	var cells []*float64
-
-	px, py := int(pos.X), int(pos.Y)
-
-	for x := max(0, px-drainRange); x <= min(worldWidth-1, px+drainRange); x++ {
-		for y := max(0, py-drainRange); y <= min(worldHeight-1, py+drainRange); y++ {
-			dx, dy := x-px, y-py
-			if dx*dx+dy*dy > drainRange*drainRange {
-				continue
-			}
-			cell := &g.BG[x][y]
-			cells = append(cells, cell)
-			totalLight += *cell
-		}
-	}
-
-	if totalLight == 0.0 {
-		return 0
-	}
-
-	taken := min(want, totalLight)
-	keep := 1 - taken/totalLight
-	for _, cell := range cells {
-		*cell *= keep
-	}
-
-	return taken
 }
 
 // readInput returns the movement and dash keys for this frame.
@@ -195,19 +164,19 @@ func (p *Player) charge(dt float64, g *Game) {
 func (p *Player) gatherLight(want float64, g *Game) float64 {
 	got := g.drainLightFromBG(p.Pos, int(p.radius())+drainRangeOffset, want)
 	if got < want { // Not enough light in background, so take the rest from aura
-		fromAura := min(want-got, p.Light)
-		p.Light -= fromAura
-		got += fromAura
-		if got < want { // Not enough light in aura, so take from player
-			available := max(0, p.Health-minHealth) * lightPerHP
-			fromHealth := min(want-got, available)
-			p.Health -= fromHealth / lightPerHP
-			got += fromHealth
-
-		}
+		available := max(0, p.Health-minHealth) * lightPerHP
+		fromHealth := min(want-got, available)
+		p.Health -= fromHealth / lightPerHP
+		got += fromHealth
 	}
-
 	return got
+}
+
+// loseLight takes up to want light from the player's aura and returns how much it took.
+func (p *Player) loseLight(want float64) float64 {
+	taken := min(want, p.Light)
+	p.Light -= taken
+	return taken
 }
 
 // hitEnemies damages every enemy near the line from start to end, then removes defeated ones, adding their light to the player.
@@ -226,8 +195,10 @@ func (g *Game) hitEnemies(start, end pixel.Vec, dmg float64) {
 		}
 		e.damage(dmg)
 		if e.isDead() {
-			gained += e.Light
-			g.popups = append(g.popups, NewPopup(e.Pos.Add(pixel.V(0, 8)), wholeNumber(e.Light), rewardPopup))
+			absorbed := e.Light * g.player.absorbShare
+			gained += absorbed
+			g.addLightToBG(e.Pos, e.Light-absorbed)
+			g.popups = append(g.popups, NewPopup(e.Pos.Add(pixel.V(0, 8)), wholeNumber(absorbed), rewardPopup))
 		}
 	}
 	g.enemies = slices.DeleteFunc(g.enemies, func(e *Enemy) bool { return e.isDead() })
