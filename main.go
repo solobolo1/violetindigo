@@ -17,24 +17,29 @@ import (
 	"github.com/gopxl/pixel/v2/backends/opengl"
 )
 
-const windowWidth = 128
-const windowHeight = 96
-const windowScale = 8
-const sceneScale = 4
-const spriteScale = 0.5
+const viewWidth = 128 // Width of the visible area in cells
+const viewHeight = 96 // Height of the visible area in cells
+
+const worldWidth = 512  // Width of the whole map in cells
+const worldHeight = 384 // Height of the whole map in cells
+
+const windowScale = 8   // Window pixels per map cell
+const sceneScale = 4    // Scene pixels per map cell
+const spriteScale = 0.5 // Map cells per sprite pixel
 
 var auraDim = pixel.RGB(0.42, 0.30, 0.85)
 var auraBright = pixel.RGB(0.72, 0.58, 1.0)
 
 // Game holds all essential gameplay data
 type Game struct {
-	BG       [windowWidth][windowHeight]float64 // Palette index of each map cell, 0-63.
-	Terrain  Terrain                            // Terrain generation data
-	BgColors []pixel.RGBA                       // Array of colors in bgpallete.png
-	pixels   []uint8                            // RGBA bytes for background
-	player   *Player                            // Player struct
-	enemies  []*Enemy                           // Array of enemies
-	popups   []*Popup                           // Array of popups
+	BG       [worldWidth][worldHeight]float64 // Palette index of each map cell, 0-63.
+	Terrain  Terrain                          // Terrain generation data
+	BgColors []pixel.RGBA                     // Array of colors in bgpallete.png
+	pixels   []uint8                          // RGBA bytes for background
+	player   *Player                          // Player struct
+	enemies  []*Enemy                         // Array of enemies
+	popups   []*Popup                         // Array of popups
+	cam      *Camera                          // Pointer to Camera
 }
 
 // Terrain holds all essential terrain data
@@ -53,6 +58,11 @@ type Input struct {
 	DashReleased bool
 }
 
+// Camera is the point in the world that the view is centered on.
+type Camera struct {
+	Pos pixel.Vec
+}
+
 // NewGame returns a new Game with randomly seeded terrain.
 func NewGame() *Game {
 	game := Game{
@@ -62,7 +72,10 @@ func NewGame() *Game {
 			beta:  2,
 			n:     3,
 		},
-		pixels: make([]uint8, windowWidth*windowHeight*4),
+		pixels: make([]uint8, worldWidth*worldHeight*4),
+		cam: &Camera{
+			Pos: pixel.ZV,
+		},
 	}
 	game.Terrain.perlin = perlin.NewPerlin(game.Terrain.alpha, game.Terrain.beta, game.Terrain.n, game.Terrain.seed)
 	return &game
@@ -80,6 +93,15 @@ func loadPicture(path string) (pixel.Picture, error) {
 		return nil, err
 	}
 	return pixel.PictureDataFromImage(img), nil
+}
+
+// follow advances the Camera towards target at followSpeed
+func (c *Camera) follow(followSpeed float64, dt float64, target pixel.Vec) {
+	t := 1 - math.Exp(-followSpeed*dt)
+	c.Pos = c.Pos.Add(target.Sub(c.Pos).Scaled(t))
+
+	c.Pos.X = max(viewWidth/2, min(worldWidth-viewWidth/2, c.Pos.X))
+	c.Pos.Y = max(viewHeight/2, min(worldHeight-viewHeight/2, c.Pos.Y))
 }
 
 // distToSegment returns the distance from p to the line from a to b.
@@ -103,7 +125,7 @@ func run() {
 	//	Initialize window
 	cfg := opengl.WindowConfig{
 		Title:  "Violetindigo",
-		Bounds: pixel.R(0, 0, windowWidth*windowScale, windowHeight*windowScale),
+		Bounds: pixel.R(0, 0, viewWidth*windowScale, viewHeight*windowScale),
 		VSync:  true,
 	}
 
@@ -113,8 +135,8 @@ func run() {
 	}
 
 	// Initialize Canvas(es)
-	canvas := opengl.NewCanvas(pixel.R(0, 0, windowWidth, windowHeight))
-	scene := opengl.NewCanvas(pixel.R(0, 0, windowWidth*sceneScale, windowHeight*sceneScale))
+	canvas := opengl.NewCanvas(pixel.R(0, 0, worldWidth, worldHeight))
+	scene := opengl.NewCanvas(pixel.R(0, 0, viewWidth*sceneScale, viewHeight*sceneScale))
 	scene.SetMatrix(pixel.IM.Scaled(pixel.ZV, sceneScale))
 
 	bgpic, err := loadPicture("rsc/bgpallete.png")
@@ -138,6 +160,7 @@ func run() {
 	}
 
 	Game.player = NewPlayer(pic)
+	Game.cam.Pos = Game.player.Pos
 
 	// Initialize player aura
 	Game.player.Aura = NewAura(maxRadius, 100)
@@ -160,6 +183,7 @@ func run() {
 
 		in := readInput(win)
 		Game.player.Update(in, dt, Game)
+		Game.cam.follow(5, dt, Game.player.Pos)
 
 		for _, e := range Game.enemies {
 			e.Update(dt, Game)
@@ -178,6 +202,10 @@ func run() {
 			Game.drawBackground(canvas)
 		}
 
+		// Point the scene at the camera
+		center := pixel.V(viewWidth/2, viewHeight/2)
+		scene.SetMatrix(pixel.IM.Moved(center.Sub(Game.cam.Pos)).Scaled(pixel.ZV, sceneScale))
+
 		bgMat := pixel.IM.Moved(canvas.Bounds().Center())
 		canvas.Draw(scene, bgMat)
 
@@ -188,7 +216,7 @@ func run() {
 		Game.player.Draw(scene, Game.BgColors)
 
 		for _, p := range Game.popups {
-			p.Draw(scene)
+			p.Draw(scene, Game.cam.Pos)
 		}
 
 		sceneMat := pixel.IM.Scaled(pixel.ZV, windowScale/sceneScale).Moved(win.Bounds().Center())

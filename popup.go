@@ -66,12 +66,12 @@ func (p *Popup) Update(dt float64) {
 }
 
 // Draw draws the popup centered on its position, fading as time runs out.
-func (p *Popup) Draw(canvas *opengl.Canvas) {
-	pos := p.Pos.Sub(p.txt.Bounds().Center().Scaled(1.0 / sceneScale))
+func (p *Popup) Draw(canvas *opengl.Canvas, cam pixel.Vec) {
+	pos := p.Pos.Sub(p.txt.Bounds().Center().Scaled(1.0 / sceneScale)).Sub(cam)
 
 	pos.X = math.Round(pos.X*sceneScale) / sceneScale
 	pos.Y = math.Round(pos.Y*sceneScale) / sceneScale
 
-	mat := pixel.IM.Scaled(pixel.ZV, 1.0/sceneScale).Moved(pos)
+	mat := pixel.IM.Scaled(pixel.ZV, 1.0/sceneScale).Moved(pos.Add(cam))
 	p.txt.DrawColorMask(canvas, mat, p.style.Color.Scaled(p.Time/p.style.Time))
 }

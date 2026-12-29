@@ -11,15 +11,15 @@ import (
 	"github.com/gopxl/pixel/v2/backends/opengl"
 )
 
-const turnSpeed = 4.0
-const rBase = 5
+const turnSpeed = 4.0       // Radians/s
+const rBase = 5             // Dash range with no light in cells
 const drainRangeOffset = 10 // How far past the aura light is drained, in map cells
 const maxRadius = rBase + 50
 const lightPerHP = 8000 // Light gained by burning a full health bar
 const minHealth = 0.1   // Charging can't take health below this
 const hitRange = 4      // How close a dash must pass to hit, in map cells
 
-const dashBoost = 4
+const dashBoost = 4 // Cells of dash per 1x of speed (higher is weaker)
 
 var hurtColor = pixel.RGB(1, 0.25, 0.25)
 
@@ -54,7 +54,7 @@ func NewPlayer(pic pixel.Picture) *Player {
 	player := Player{
 		Sprite: pixel.NewSprite(pic, pic.Bounds()),
 		Body: Body{
-			Pos:    pixel.V(windowWidth/2, windowHeight/2),
+			Pos:    pixel.V(worldWidth/2, worldHeight/2),
 			Speed:  25,
 			Accel:  1,
 			Facing: pixel.V(1, 0),
@@ -80,14 +80,14 @@ func (p *Player) power() float64 {
 
 // lockInFrame returns vec clamped to the bounds of the map.
 func lockInFrame(vec pixel.Vec) pixel.Vec {
-	if vec.X > windowWidth {
-		vec.X = windowWidth
+	if vec.X > worldWidth {
+		vec.X = worldWidth
 	}
 	if vec.X <= 0 {
 		vec.X = 0
 	}
-	if vec.Y >= windowHeight {
-		vec.Y = windowHeight
+	if vec.Y >= worldHeight {
+		vec.Y = worldHeight
 	}
 	if vec.Y <= 0 {
 		vec.Y = 0
@@ -115,8 +115,8 @@ func (g *Game) drainLightFromBG(pos pixel.Vec, drainRange int, want float64) flo
 
 	px, py := int(pos.X), int(pos.Y)
 
-	for x := max(0, px-drainRange); x <= min(windowWidth-1, px+drainRange); x++ {
-		for y := max(0, py-drainRange); y <= min(windowHeight-1, py+drainRange); y++ {
+	for x := max(0, px-drainRange); x <= min(worldWidth-1, px+drainRange); x++ {
+		for y := max(0, py-drainRange); y <= min(worldHeight-1, py+drainRange); y++ {
 			dx, dy := x-px, y-py
 			if dx*dx+dy*dy > drainRange*drainRange {
 				continue

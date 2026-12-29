@@ -12,8 +12,6 @@ import (
 	"github.com/gopxl/pixel/v2/backends/opengl"
 )
 
-const wobble = 0.4
-const bumps = 1.5
 const lightPerCell = 200
 
 // MapRanges maps x from [-1, 1] to [lb, ub]
@@ -47,8 +45,8 @@ func generateTerrainTile(x int, y int, perlin *perlin.Perlin, pic pixel.Picture)
 // initializeBackground fills Game.BG with pallete indicies.
 func (g *Game) initializeBackground(pic pixel.Picture) {
 	var in int
-	for j := range windowWidth {
-		for k := range windowHeight {
+	for j := range worldWidth {
+		for k := range worldHeight {
 			in = generateTerrainTile(j, k, g.Terrain.perlin, pic)
 			g.BG[j][k] = float64(in)
 		}
@@ -58,10 +56,10 @@ func (g *Game) initializeBackground(pic pixel.Picture) {
 // drawBackground draws the background from the pallete index at BG[j][k] on the canvas.
 func (g *Game) drawBackground(canvas *opengl.Canvas) {
 
-	for x := range windowWidth {
-		for y := range windowHeight {
+	for x := range worldWidth {
+		for y := range worldHeight {
 			c := g.BgColors[int(g.BG[x][y])]
-			i := (y*windowWidth + x) * 4
+			i := (y*worldWidth + x) * 4
 
 			g.pixels[i], g.pixels[i+1], g.pixels[i+2], g.pixels[i+3] = uint8(c.R*255), uint8(c.G*255), uint8(c.B*255), 255
 		}

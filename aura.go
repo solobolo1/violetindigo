@@ -8,6 +8,9 @@ import (
 	"github.com/gopxl/pixel/v2/backends/opengl"
 )
 
+const wobble = 0.4 // How far the aura's edge strays from its radius
+const bumps = 1.2  // How many bumps the aura's edge has
+
 // Aura is a noisy-edged circle that can sorround any entity.
 type Aura struct {
 	pixels []uint8        // RGBA bytes for canvas
